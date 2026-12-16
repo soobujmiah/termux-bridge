@@ -228,5 +228,16 @@ class AuthenticationPrimitiveTests(unittest.TestCase):
         )
 
 
+    def test_malformed_authentication_inputs_fail_closed(self):
+        store = InMemoryCredentialStore()
+        with self.assertRaises(AuthenticationError):
+            store.verify([], "x" * 48)
+        guard = ReplayGuard()
+        with self.assertRaises(AuthenticationError):
+            guard.accept("client-a", 123)
+        with self.assertRaises(ValueError):
+            store.issue("client-a", ("inspect", 7))
+
+
 if __name__ == "__main__":
     unittest.main()
