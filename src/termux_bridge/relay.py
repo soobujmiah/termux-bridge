@@ -13,6 +13,12 @@ MAX_TTL_SECONDS = 120
 _ALLOWED_TOOLS = {
     "bridge.inspect": "bridge.inspect",
     "bridge.policy.preview": "bridge.policy.preview",
+    "bridge.terminal.execute": "bridge.terminal.execute",
+    "bridge.terminal.session.start": "bridge.terminal.session.start",
+    "bridge.terminal.session.write": "bridge.terminal.session.write",
+    "bridge.terminal.session.read": "bridge.terminal.session.read",
+    "bridge.terminal.session.close": "bridge.terminal.session.close",
+    "bridge.terminal.session.list": "bridge.terminal.session.list",
 }
 
 
