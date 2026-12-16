@@ -15,13 +15,13 @@
 
 ## Current CI evidence
 
-GitHub Actions run 161 ([push run](https://github.com/soobujmiah/termux-bridge/actions/runs/49898044328)) completed successfully. The workflow compiled `src` and `tests`, then ran `python -m unittest discover -s tests -v`. All 78 tests passed on each of Python 3.11, 3.12, and 3.13 (234 test executions across the matrix). This validates the current repository unit suite on Ubuntu runners; it does not validate Android/Termux behavior or real MCP interoperability.
+GitHub Actions run 169 ([push run](https://github.com/soobujmiah/termux-bridge/actions/runs/49898432010)) completed successfully. The workflow compiled `src` and `tests`, then ran `python -m unittest discover -s tests -v`: 79 tests were discovered on each of Python 3.11, 3.12, and 3.13, with one optional-SDK integration test skipped in that base matrix (78 passed per interpreter). A separate job installed the pinned `mcp==1.30.0` extra and passed a real subprocess stdio integration test that initializes a client session, lists the two Bridge tools, and calls the read-only policy preview. This validates the adapter against the pinned SDK on Ubuntu; it does not validate Android/Termux behavior or MCP Inspector.
 
 ## Acceptance tiers
 
 ### Tier 1 — Core correctness
 
-Read-only discovery and policy tests pass in CI. Remaining Tier 1 work includes pinned-SDK/MCP Inspector interoperability, actual Native Termux validation, and real Ternux schema fixtures. Scoped execution and artifact handling are not implemented yet.
+Read-only discovery and policy tests, plus a real stdio client/server exchange against the pinned MCP SDK, pass in CI. Remaining Tier 1 work includes MCP Inspector interoperability, actual Native Termux validation, and real Ternux schema fixtures. Scoped execution and artifact handling are not implemented yet.
 
 ### Tier 2 — End-to-end device execution
 
