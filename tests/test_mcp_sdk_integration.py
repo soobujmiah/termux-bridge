@@ -2,7 +2,9 @@ import asyncio
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
+import tempfile
 import unittest
 
 try:
@@ -27,6 +29,7 @@ class McpSdkIntegrationTests(unittest.TestCase):
                 env={
                     "PYTHONPATH": str(ROOT / "src"),
                     "PATH": os.environ.get("PATH", ""),
+                    "HOME": str(Path.home()),
                 },
             )
             async with stdio_client(params) as (read_stream, write_stream):
@@ -56,6 +59,58 @@ class McpSdkIntegrationTests(unittest.TestCase):
                     self.assertFalse(payload["data"]["executed"])
 
         asyncio.run(exercise())
+
+    def test_real_stdio_server_executes_command_only_after_local_full_access_grant(self):
+        from termux_bridge.local_config import save_native_full_access
+
+        async def exercise(prefix: Path, home: Path):
+            config = prefix / "etc" / "termux-bridge" / "config.json"
+            save_native_full_access(True, config)
+            params = StdioServerParameters(
+                command=sys.executable,
+                args=["-m", "termux_bridge", "serve-mcp"],
+                env={
+                    "PYTHONPATH": str(ROOT / "src"),
+                    "PATH": os.environ.get("PATH", ""),
+                    "PREFIX": str(prefix),
+                    "HOME": str(home),
+                    "SHELL": shutil.which("bash") or shutil.which("sh") or "/bin/sh",
+                },
+            )
+            async with stdio_client(params) as (read_stream, write_stream):
+                async with ClientSession(read_stream, write_stream) as session:
+                    await session.initialize()
+                    listed = await session.list_tools()
+                    names = {tool.name for tool in listed.tools}
+                    self.assertIn("bridge_terminal_execute", names)
+
+                    result = await session.call_tool(
+                        "bridge_terminal_execute",
+                        arguments={
+                            "command": "printf 'mcp-full-access-ok'",
+                            "environment": "native",
+                            "cwd": str(home),
+                        },
+                    )
+                    self.assertFalse(result.isError)
+                    text_blocks = [
+                        item.text for item in result.content
+                        if getattr(item, "type", None) == "text"
+                    ]
+                    self.assertTrue(text_blocks)
+                    payload = json.loads(text_blocks[0])
+                    self.assertTrue(payload["ok"])
+                    self.assertEqual(payload["data"]["status"], "ok")
+                    self.assertEqual(payload["data"]["stdout"], "mcp-full-access-ok")
+                    self.assertTrue(payload["data"]["executed"])
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / "prefix"
+            home = root / "home"
+            prefix.mkdir()
+            home.mkdir()
+            asyncio.run(exercise(prefix, home))
 
 
 if __name__ == "__main__":
