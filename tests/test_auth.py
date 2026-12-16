@@ -210,5 +210,23 @@ class AuthenticationPrimitiveTests(unittest.TestCase):
             )
 
 
+    def test_invalid_pairing_redemption_does_not_burn_code(self):
+        from termux_bridge.auth import PairingCodeStore
+        credentials = InMemoryCredentialStore(token_factory=lambda: "t" * 48)
+        pairings = PairingCodeStore(
+            credentials, code_factory=lambda: "p" * 48
+        )
+        code = pairings.issue(("inspect",))
+        with self.assertRaises(AuthenticationError):
+            pairings.consume(code.code, "x" * 129)
+        with self.assertRaises(AuthenticationError):
+            pairings.consume(code.code, "valid-client", ttl_seconds=86401)
+        credential = pairings.consume(code.code, "valid-client")
+        self.assertEqual(
+            credentials.verify("valid-client", credential.token).scopes,
+            ("inspect",),
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
