@@ -1,8 +1,8 @@
 # Roadmap
 
 **Product direction:** ChatGPT-first, provider-neutral execution core.
-**Current branch:** `feature/phase-1-native-core`.
-**Current state:** Owner-enabled Native Termux non-interactive terminal path implemented and CI-verified. MCP Inspector and real Android device validation remain open.
+**Current branch:** `feature/phase-2-persistent-sessions`.
+**Current state:** Owner-enabled Native Termux non-interactive execution and persistent PTY session paths implemented. Phase 2 CI and real Android validation are pending.
 
 ## Phase 0 — Product and integration feasibility
 
@@ -38,7 +38,7 @@
 - [x] Bounded stdout/stderr (64 KiB per stream) and truncation reporting.
 - [x] POSIX process-group cleanup on timeout.
 - [x] Device-local enable/disable commands and owner-only config permissions.
-- [ ] Persistent PTY/interactive terminal sessions.
+- [x] Persistent PTY/interactive terminal sessions (owner-gated, bounded, process-local).
 - [ ] Long-running job lifecycle, cancellation and process ownership.
 - [ ] Structured filesystem read/write/delete tools across Termux userland.
 - [ ] Artifact collection and controlled retrieval.
