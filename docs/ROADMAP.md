@@ -75,13 +75,13 @@
 - [x] Durable device-side SQLite replay ledger primitive (not yet wired to the network agent).
 - [x] Termux:API Android Keystore device identity adapter, P-256 signing, hardware-backing check, and local-only CLI (actual phone validation pending).
 - [ ] Production authentication middleware and owner-approved pairing UX.
-- [ ] Device-initiated outbound authenticated channel.
-- [ ] Durable/shared replay protection, rate limits and recovery tests.
+- [x] Device-initiated outbound HTTPS polling agent, signed device proofs, and durable relay queue (real Android validation pending).
+- [x] Durable device replay ledger, relay-side nonce uniqueness, request queue bounds and per-minute rate limits (multi-node HA and response outbox remain open).
 - [ ] Remote exposure security review; no public device listener by default.
 
 ## Phase 6 — ChatGPT app integration
 
-- [ ] Hosted Streamable HTTP MCP adapter.
+- [ ] Hosted Streamable HTTP MCP adapter with OAuth 2.1 and OpenAI client identity verification.
 - [ ] Secure relay/tunnel integration.
 - [ ] Tool discovery, approvals, long-running jobs and artifact handoff.
 - [ ] Eligible private ChatGPT web testing.
