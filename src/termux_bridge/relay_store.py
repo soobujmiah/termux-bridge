@@ -39,17 +39,19 @@ class RelayQueue:
         clock: Callable[[], float] = time.time,
         max_pending_per_device: int = 64,
         max_result_bytes: int = 262144,
+        retention_seconds: int = 3600,
     ):
         self.path = Path(path)
         if not self.path.is_absolute():
             raise ValueError("relay_database_path_must_be_absolute")
-        if max_pending_per_device < 1 or max_result_bytes < 1024:
+        if max_pending_per_device < 1 or max_result_bytes < 1024 or retention_seconds < 60:
             raise ValueError("relay_queue_limits_invalid")
         _validate_private_path(self.path)
         self.signature_verifier = signature_verifier
         self.clock = clock
         self.max_pending_per_device = max_pending_per_device
         self.max_result_bytes = max_result_bytes
+        self.retention_seconds = retention_seconds
         self._lock = threading.RLock()
         try:
             self.db = sqlite3.connect(
@@ -236,12 +238,23 @@ class RelayQueue:
                 raise
         return jwk
 
+    def _prune_locked(self, now: int) -> None:
+        self.db.execute(
+            """DELETE FROM relay_requests
+               WHERE (status IN ('completed','rejected','expired')
+                      AND created_at < ?)
+                  OR (status IN ('queued','delivered') AND expires_at < ?)""",
+            (now - self.retention_seconds, now - self.retention_seconds),
+        )
+        self.db.execute("DELETE FROM device_nonces WHERE expires_at < ?", (now,))
+
     def enqueue(self, *, device_id: str, client_id: str, tool: str,
                 arguments: dict[str, Any], ttl_seconds: int = 60) -> dict[str, Any]:
         if tool not in _SCOPE_TOOLS:
             raise ValueError("tool_not_supported")
         scope = _SCOPE_TOOLS[tool]
         with self._lock:
+            self._prune_locked(int(self.clock()))
             self._device_key(device_id)
             allowed = self.db.execute(
                 "SELECT 1 FROM client_scopes WHERE client_id=? AND scope=? AND active=1",
@@ -342,6 +355,7 @@ class RelayQueue:
 
     def get_request(self, request_id: str) -> dict[str, Any] | None:
         with self._lock:
+            self._prune_locked(int(self.clock()))
             row = self.db.execute(
                 "SELECT device_id,client_id,status,result,expires_at FROM relay_requests WHERE request_id=?",
                 (request_id,),
