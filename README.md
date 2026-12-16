@@ -1,6 +1,7 @@
 # Termux Bridge
 
 **Product direction:** ChatGPT-first, universal architecture (Decision C).
+**Release direction:** Build → verify → submit to Plugins Directory → install and test.
 **Status:** Documentation-first. No runtime implementation is claimed.
 
 Termux Bridge is a personal AI compute gateway for Android. Its primary purpose is to let ChatGPT, through a supported integration surface, plan and request approved work on the owner's Android device: inspect environments, edit scoped project files, run commands, build and test software, use verified CPU/GPU workloads, and return logs and artifacts.
@@ -27,13 +28,13 @@ ChatGPT / other compatible AI clients
 
 Ternux remains the owner of guest, desktop, display, GPU configuration, and managed service lifecycle. Bridge integrates with its documented interfaces; it does not replace Ternux.
 
-## ChatGPT integration reality
+## ChatGPT integration and release plan
 
-ChatGPT custom MCP connections are currently documented as **web-only**, not mobile. OpenAI's current availability guidance lists custom MCP for Business and Enterprise/Edu workspaces on ChatGPT web; it explicitly says custom MCP servers cannot be connected on mobile. The Apps SDK/App Directory is a potential distribution path, but listing does not guarantee that every app capability works in every ChatGPT surface or mobile client.
+Private custom MCP connections are currently documented as web-only for eligible Business and Enterprise/Edu workspaces; they cannot be connected directly on mobile. Separately, OpenAI's Plugins Directory is visible across ChatGPT plans, but whether a specific app can be installed or invoked depends on plan, workspace, role, region, and surface.
 
-The OpenAI API can connect models to remote MCP servers or private/local servers through Secure MCP Tunnel. That is a separate API-powered application/agent, not the user's ordinary ChatGPT Android conversation, and it has separate API usage/billing. This route may validate the end-to-end compute experience while direct ChatGPT mobile integration remains unavailable.
+Therefore our intended path is to complete development and security checks, submit the ChatGPT app/plugin for review, and after approval install it from the Plugins Directory and test it on the owner's account. We will test ChatGPT web and Android Go independently. Mobile compatibility is not guaranteed until the published app actually works there.
 
-See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md).
+See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plugin release plan](docs/PLUGIN-DISTRIBUTION.md).
 
 ## Documentation
 
@@ -46,20 +47,21 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md).
 - [Ternux integration](docs/TERNux-INTEGRATION.md)
 - [Installation](docs/INSTALLATION.md)
 - [Testing and acceptance](docs/TESTING.md)
-- [Plugin and distribution strategy](docs/PLUGIN-DISTRIBUTION.md)
+- [Plugin distribution and release](docs/PLUGIN-DISTRIBUTION.md)
 - [Privacy baseline](docs/PRIVACY.md)
 - [Roadmap](docs/ROADMAP.md)
 - [ADR 0001: boundaries and trust](docs/adr/0001-boundaries-and-trust.md)
 - [ADR 0002: ChatGPT-first universal architecture](docs/adr/0002-chatgpt-first-universal-architecture.md)
+- [ADR 0003: plugin release and owner testing](docs/adr/0003-plugin-release-and-owner-testing.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## Current state
 
-This repository contains specifications and decisions only. There is no Bridge daemon, Companion installer, relay, public app, production MCP endpoint, or verified end-to-end ChatGPT-to-phone connection yet. Local MCP client tests, when implemented, will validate protocol compatibility—not by themselves prove the primary ChatGPT product experience.
+This repository contains specifications and decisions only. There is no Bridge daemon, Companion installer, relay, public app, production MCP endpoint, or verified end-to-end ChatGPT-to-phone connection yet. Local MCP client tests, when implemented, validate protocol compatibility—not by themselves the primary ChatGPT product experience.
 
 ## Development rule
 
-Documentation and owner approval precede implementation. The first product gate is validating a feasible, supported ChatGPT integration path and clearly separating it from API-based alternatives. No device mutation, package installation, service restart, guest lifecycle action, or display lifecycle action is authorized by this documentation change.
+Documentation and owner approval precede implementation. Development proceeds through Native Termux Core, secure device connectivity, provider integration, release readiness, public submission, and owner-account installation/testing. No device mutation, package installation, service restart, guest lifecycle action, or display lifecycle action is authorized by this documentation change.
 
 ## License
 
