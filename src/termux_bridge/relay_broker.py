@@ -123,7 +123,9 @@ class RelayBroker:
                 raise RelayBrokerError("client_capacity_exceeded")
             state.authorized_clients[client_id] = frozenset(scopes)
 
-    def revoke_client(self, device_id: str, client_id: str) -> None:
+    def revoke_client(self, device_id: str, client_id: str, *, owner_approved: bool) -> None:
+        if owner_approved is not True:
+            raise RelayBrokerError("owner_approval_required")
         with self._lock:
             state = self._devices.get(device_id)
             if state is None:
