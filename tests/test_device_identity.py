@@ -82,6 +82,38 @@ class TermuxKeystoreTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 keystore.sign(b"x" * 65537)
 
+
+    def test_keystore_command_output_is_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "termux-keystore"
+            script.write_text(
+                "#!/usr/bin/env python3\\n"
+                "print('x' * 2048)\\n",
+                encoding="utf-8",
+            )
+            script.chmod(0o700)
+            keystore = TermuxKeystore(
+                executable=str(script), max_output_bytes=256
+            )
+            with self.assertRaisesRegex(TermuxKeystoreError, "output_limit_exceeded"):
+                keystore.status()
+
+    def test_keystore_command_timeout_is_enforced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "termux-keystore"
+            script.write_text(
+                "#!/usr/bin/env python3\\n"
+                "import time\\n"
+                "time.sleep(3)\\n",
+                encoding="utf-8",
+            )
+            script.chmod(0o700)
+            keystore = TermuxKeystore(
+                executable=str(script), timeout_seconds=0.1
+            )
+            with self.assertRaisesRegex(TermuxKeystoreError, "timeout"):
+                keystore.status()
+
     def test_invalid_alias_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             cli = self.make_fake_cli(directory)
