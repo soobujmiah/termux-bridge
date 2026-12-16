@@ -45,6 +45,7 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plug
 - [Security model](docs/SECURITY.md)
 - [Authentication primitives](docs/AUTHENTICATION-PRIMITIVES.md)
 - [Remote relay protocol and envelope codec](docs/REMOTE-RELAY-PROTOCOL.md)
+- [Relay broker prototype and limitations](docs/RELAY-BROKER.md)
 - [Safe execution policy engine](docs/POLICY-ENGINE.md)
 - [Audit and bounded execution](docs/AUDIT-AND-BOUNDED-EXECUTION.md)
 - [Provider-neutral Core API](docs/CORE-API.md)
