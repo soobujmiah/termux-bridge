@@ -1,12 +1,14 @@
+import tempfile
 import unittest
 from unittest.mock import patch
 
 from termux_bridge.core import BridgeCore, CoreError
-from termux_bridge.policy import PolicyContext
+from termux_bridge.native_terminal import NativeTerminalExecutor
+from termux_bridge.policy import PermissionMode, PolicyContext
 
 
 class CoreApiTests(unittest.TestCase):
-    def test_only_read_only_tools_are_advertised(self):
+    def test_only_read_only_tools_are_advertised_by_default(self):
         tools = BridgeCore().list_tools()
         self.assertEqual([item["name"] for item in tools], ["bridge.inspect", "bridge.policy.preview"])
         self.assertTrue(all("inputSchema" in item for item in tools))
@@ -59,6 +61,73 @@ class CoreApiTests(unittest.TestCase):
             {"operation": "inspect", "environment": "native"},
         )
         self.assertFalse(result["data"]["allowed"])
+
+    def test_terminal_tool_is_not_advertised_without_local_owner_grant(self):
+        context = PolicyContext(mode=PermissionMode.FULL_ACCESS, allowed_environments=("native",))
+        core = BridgeCore(
+            policy_context=context,
+            terminal_executor=NativeTerminalExecutor(enabled=True),
+        )
+        self.assertNotIn("bridge.terminal.execute", {item["name"] for item in core.list_tools()})
+        with self.assertRaises(CoreError) as caught:
+            core.call_tool("bridge.terminal.execute", {"command": "echo no"})
+        self.assertEqual(caught.exception.code, "terminal_disabled")
+
+    def test_owner_enabled_native_terminal_executes_and_returns_bounded_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context = PolicyContext(
+                mode=PermissionMode.FULL_ACCESS,
+                allowed_environments=("native",),
+                native_full_access_enabled=True,
+            )
+            core = BridgeCore(
+                policy_context=context,
+                terminal_executor=NativeTerminalExecutor(enabled=True, default_cwd=directory),
+            )
+            names = {item["name"] for item in core.list_tools()}
+            self.assertIn("bridge.terminal.execute", names)
+            result = core.call_tool(
+                "bridge.terminal.execute",
+                {"command": "printf 'core-terminal-ok'", "cwd": directory},
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["stdout"], "core-terminal-ok")
+        self.assertEqual(result["data"]["status"], "ok")
+        self.assertTrue(result["data"]["executed"])
+
+    def test_terminal_rejects_shared_storage_working_directory(self):
+        context = PolicyContext(
+            mode=PermissionMode.FULL_ACCESS,
+            allowed_environments=("native",),
+            native_full_access_enabled=True,
+        )
+        core = BridgeCore(
+            policy_context=context,
+            terminal_executor=NativeTerminalExecutor(enabled=True),
+        )
+        with self.assertRaises(CoreError) as caught:
+            core.call_tool(
+                "bridge.terminal.execute",
+                {"command": "pwd", "cwd": "/sdcard"},
+            )
+        self.assertEqual(caught.exception.code, "working_directory_denied")
+
+    def test_terminal_timeout_limit_is_validated_before_execution(self):
+        context = PolicyContext(
+            mode=PermissionMode.FULL_ACCESS,
+            allowed_environments=("native",),
+            native_full_access_enabled=True,
+        )
+        core = BridgeCore(
+            policy_context=context,
+            terminal_executor=NativeTerminalExecutor(enabled=True),
+        )
+        with self.assertRaises(CoreError) as caught:
+            core.call_tool(
+                "bridge.terminal.execute",
+                {"command": "sleep 1", "timeout_seconds": 121},
+            )
+        self.assertEqual(caught.exception.code, "invalid_arguments")
 
 
 if __name__ == "__main__":
