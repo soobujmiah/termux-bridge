@@ -11,7 +11,7 @@ from typing import Callable
 
 from .replay_ledger import _validate_private_path, default_replay_ledger_path
 
-_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+_ID_RE = re.compile(r"^[A-Za-z0-9._:|@+-]{1,128}$")
 _ALLOWED_SCOPES = {
     "bridge.inspect",
     "bridge.policy.preview",
