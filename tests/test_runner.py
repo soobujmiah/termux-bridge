@@ -1,5 +1,7 @@
+import os
 import subprocess
 import sys
+import time
 import unittest
 from unittest.mock import patch
 
@@ -32,6 +34,19 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result.error, "probe_timeout")
         self.assertIsNotNone(result.returncode)
 
+    @unittest.skipUnless(os.name == "posix", "process-group cleanup is POSIX-specific")
+    def test_parent_exit_does_not_leave_descendant_holding_pipes(self):
+        child = "import time; time.sleep(5)"
+        parent = (
+            "import subprocess, sys; "
+            f"subprocess.Popen([sys.executable, '-c', {child!r}])"
+        )
+        started = time.monotonic()
+        result = ReadOnlyCommandRunner(timeout_seconds=2).run((sys.executable, "-c", parent))
+        elapsed = time.monotonic() - started
+        self.assertEqual(result.status, "ok")
+        self.assertLess(elapsed, 1.0)
+
     def test_missing_executable_is_nonfatal(self):
         result = ReadOnlyCommandRunner().run(("termux-bridge-command-that-does-not-exist",))
         self.assertEqual(result.status, "unavailable")
@@ -40,6 +55,7 @@ class RunnerTests(unittest.TestCase):
         with patch("termux_bridge.runner.subprocess.Popen", side_effect=FileNotFoundError) as popen:
             ReadOnlyCommandRunner().run(("tool", "argument"))
         self.assertFalse(popen.call_args.kwargs["shell"])
+        self.assertIn("start_new_session", popen.call_args.kwargs)
 
 
 if __name__ == "__main__":
