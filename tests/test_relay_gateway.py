@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -11,6 +12,7 @@ JWK = {
     "kty": "EC", "crv": "P-256", "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     "y": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "alg": "ES256", "use": "sig",
 }
+DEVICE_ID = hashlib.sha256(json.dumps(JWK, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 class RelayStoreTests(unittest.TestCase):
@@ -22,7 +24,7 @@ class RelayStoreTests(unittest.TestCase):
             signature_verifier=lambda jwk, message, signature: signature == b"valid",
             clock=lambda: self.now[0],
         )
-        self.store.register_device("device-a", JWK)
+        self.store.register_device(DEVICE_ID, JWK)
         self.store.grant_client("client-a", ["bridge.inspect"])
 
     def tearDown(self):
@@ -31,7 +33,7 @@ class RelayStoreTests(unittest.TestCase):
 
     def proof(self, *, purpose, device="device-a", nonce="poll-1"):
         body = {
-            "device_id": device, "issued_at": self.now[0],
+            "device_id": DEVICE_ID if device == "device-a" else device, "issued_at": self.now[0],
             "nonce": nonce, "key_alias": "key-v1",
         }
         body["signature"] = "dmFsaWQ="
@@ -39,23 +41,23 @@ class RelayStoreTests(unittest.TestCase):
 
     def test_enqueue_poll_and_response_round_trip(self):
         envelope = self.store.enqueue(
-            device_id="device-a", client_id="client-a",
+            device_id=DEVICE_ID, client_id="client-a",
             tool="bridge.inspect", arguments={},
         )
         poll = self.store.poll(
-            "device-a", self.proof(purpose="poll")
+            DEVICE_ID, self.proof(purpose="poll")
         )
         self.assertEqual(poll["request"]["request_id"], envelope["request_id"])
         response = {
             "protocol": "termux-bridge-response/1",
-            "device_id": "device-a", "client_id": "client-a",
+            "device_id": DEVICE_ID, "client_id": "client-a",
             "request_id": envelope["request_id"], "issued_at": 1000,
             "nonce": "response-1", "status": "completed",
             "result": {"ok": True, "data": {"status": "ok"}},
             "signature": "dmFsaWQ=",
         }
         self.assertEqual(
-            self.store.accept_response("device-a", response), {"accepted": True}
+            self.store.accept_response(DEVICE_ID, response), {"accepted": True}
         )
         stored = self.store.get_request(envelope["request_id"])
         self.assertEqual(stored["status"], "completed")
@@ -63,61 +65,61 @@ class RelayStoreTests(unittest.TestCase):
 
     def test_poll_nonce_replay_is_rejected(self):
         self.store.enqueue(
-            device_id="device-a", client_id="client-a",
+            device_id=DEVICE_ID, client_id="client-a",
             tool="bridge.inspect", arguments={},
         )
         proof = self.proof(purpose="poll")
-        self.store.poll("device-a", proof)
+        self.store.poll(DEVICE_ID, proof)
         with self.assertRaisesRegex(RelayStoreError, "nonce_replayed"):
-            self.store.poll("device-a", proof)
+            self.store.poll(DEVICE_ID, proof)
 
     def test_invalid_device_signature_is_rejected(self):
         proof = self.proof(purpose="poll")
         proof["signature"] = "aW52YWxpZA=="
         with self.assertRaisesRegex(RelayStoreError, "signature_invalid"):
-            self.store.poll("device-a", proof)
+            self.store.poll(DEVICE_ID, proof)
 
     def test_wrong_device_and_unknown_device_are_rejected(self):
         proof = self.proof(purpose="poll", device="other-device")
         with self.assertRaisesRegex(RelayStoreError, "wrong_device"):
-            self.store.poll("device-a", proof)
+            self.store.poll(DEVICE_ID, proof)
         with self.assertRaisesRegex(RelayStoreError, "not_registered"):
             self.store.poll("other-device", self.proof(purpose="poll", device="other-device"))
 
     def test_gateway_cannot_enqueue_without_server_side_scope(self):
         with self.assertRaisesRegex(RelayStoreError, "scope_not_granted"):
             self.store.enqueue(
-                device_id="device-a", client_id="client-b",
+                device_id=DEVICE_ID, client_id="client-b",
                 tool="bridge.inspect", arguments={},
             )
 
     def test_device_and_client_revocation_stop_pending_requests(self):
         envelope = self.store.enqueue(
-            device_id="device-a", client_id="client-a",
+            device_id=DEVICE_ID, client_id="client-a",
             tool="bridge.inspect", arguments={},
         )
         self.assertTrue(self.store.revoke_client("client-a"))
         self.assertEqual(self.store.get_request(envelope["request_id"])["status"], "rejected")
         with self.assertRaisesRegex(RelayStoreError, "scope_not_granted"):
             self.store.enqueue(
-                device_id="device-a", client_id="client-a",
+                device_id=DEVICE_ID, client_id="client-a",
                 tool="bridge.inspect", arguments={},
             )
 
     def test_response_for_expired_or_wrong_client_request_is_rejected(self):
         envelope = self.store.enqueue(
-            device_id="device-a", client_id="client-a",
+            device_id=DEVICE_ID, client_id="client-a",
             tool="bridge.inspect", arguments={}, ttl_seconds=5,
         )
-        self.store.poll("device-a", self.proof(purpose="poll"))
+        self.store.poll(DEVICE_ID, self.proof(purpose="poll"))
         response = {
-            "protocol": "termux-bridge-response/1", "device_id": "device-a",
+            "protocol": "termux-bridge-response/1", "device_id": DEVICE_ID,
             "client_id": "other-client", "request_id": envelope["request_id"],
             "issued_at": 1000, "nonce": "response-x", "status": "completed",
             "result": {}, "signature": "dmFsaWQ=",
         }
         with self.assertRaisesRegex(RelayStoreError, "response_request_mismatch"):
-            self.store.accept_response("device-a", response)
+            self.store.accept_response(DEVICE_ID, response)
 
     def test_queue_capacity_is_bounded(self):
         small = RelayQueue(
@@ -127,12 +129,12 @@ class RelayStoreTests(unittest.TestCase):
             max_pending_per_device=1,
         )
         try:
-            small.register_device("device-a", JWK)
+            small.register_device(DEVICE_ID, JWK)
             small.grant_client("client-a", ["bridge.inspect"])
-            small.enqueue(device_id="device-a", client_id="client-a",
+            small.enqueue(device_id=DEVICE_ID, client_id="client-a",
                           tool="bridge.inspect", arguments={})
             with self.assertRaisesRegex(RelayStoreError, "capacity"):
-                small.enqueue(device_id="device-a", client_id="client-a",
+                small.enqueue(device_id=DEVICE_ID, client_id="client-a",
                               tool="bridge.inspect", arguments={})
         finally:
             small.close()
@@ -175,7 +177,7 @@ class RelayAsgiTests(unittest.TestCase):
 
             async def run():
                 status, _ = await invoke(
-                    "/v1/admin/devices", payload={"device_id": "device-a", "public_jwk": JWK},
+                    "/v1/admin/devices", payload={"device_id": DEVICE_ID, "public_jwk": JWK},
                     token="a" * 32,
                 )
                 self.assertEqual(status, 201)
@@ -187,24 +189,24 @@ class RelayAsgiTests(unittest.TestCase):
                 self.assertEqual(status, 201)
                 status, queued = await invoke(
                     "/v1/gateway/requests",
-                    payload={"device_id": "device-a", "client_id": "client-a",
+                    payload={"device_id": DEVICE_ID, "client_id": "client-a",
                              "tool": "bridge.inspect", "arguments": {}},
                     token="g" * 32,
                 )
                 self.assertEqual(status, 202)
                 request = queued["request"]
                 status, polled = await invoke(
-                    "/v1/devices/device-a/poll",
-                    payload={"device_id": "device-a", "issued_at": 1000,
+                    "/v1/devices/" + DEVICE_ID + "/poll",
+                    payload={"device_id": DEVICE_ID, "issued_at": 1000,
                              "nonce": "poll-1", "key_alias": "key-v1",
                              "signature": "dmFsaWQ="},
                 )
                 self.assertEqual(status, 200)
                 self.assertEqual(polled["request"]["request_id"], request["request_id"])
                 status, ack = await invoke(
-                    "/v1/devices/device-a/responses",
+                    "/v1/devices/" + DEVICE_ID + "/responses",
                     payload={"protocol": "termux-bridge-response/1",
-                             "device_id": "device-a", "client_id": "client-a",
+                             "device_id": DEVICE_ID, "client_id": "client-a",
                              "request_id": request["request_id"], "issued_at": 1000,
                              "nonce": "response-1", "status": "completed",
                              "result": {"ok": True}, "signature": "dmFsaWQ="},
