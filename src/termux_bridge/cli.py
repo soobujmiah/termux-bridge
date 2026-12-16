@@ -230,6 +230,9 @@ def main(argv: list[str] | None = None) -> int:
                             + (f" ({result.tool})" if result.tool else ""),
                             file=sys.stderr,
                         ),
+                        on_error=lambda code: print(
+                            f"relay agent: {code}", file=sys.stderr
+                        ),
                     )
                 except KeyboardInterrupt:
                     print("Device agent stopped.", file=sys.stderr)
