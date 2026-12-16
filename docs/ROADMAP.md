@@ -71,7 +71,7 @@
 - [ ] Owner-approved pairing UX and secure credential persistence.
 - [ ] Per-request authentication middleware and request binding.
 - [x] Document device-initiated outbound relay trust boundaries and protocol proposal (`docs/REMOTE-RELAY-PROTOCOL.md`; design only).
-- [x] Bounded relay request-envelope codec with strict schema, tool/scope allowlist, expiry, size/depth limits, and device binding (no transport).
+- [x] Bounded relay request-envelope codec with strict schema, tool/scope allowlist, expiry, size/depth limits, duplicate-key rejection, and device binding (no transport).
 - [ ] Implement device-initiated outbound channel.
 - [ ] Implement relay isolation and authorization.
 - [ ] Remote security, concurrency, and recovery tests.
