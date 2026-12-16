@@ -8,7 +8,6 @@ version = "0.1.0"
 description = "ChatGPT-first, provider-neutral Android compute gateway"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "UNLICENSED" }
 authors = [{ name = "Termux Bridge contributors" }]
 dependencies = []
 
