@@ -122,5 +122,93 @@ class AuthenticationPrimitiveTests(unittest.TestCase):
             pairings.issue(("inspect",), ttl_seconds=10)
 
 
+    def test_signed_request_is_scope_and_body_bound(self):
+        from termux_bridge.auth import RequestAuthenticator, sign_request
+        clock = FakeClock()
+        credentials = InMemoryCredentialStore(clock=clock, token_factory=lambda: "s" * 48)
+        credential = credentials.issue("client-a", ("bridge.inspect",))
+        authenticator = RequestAuthenticator(
+            credentials, ReplayGuard(clock=clock), clock=clock
+        )
+        body = b'{"probe":true}'
+        signature = sign_request(
+            credential.token, "client-a", "POST", "/mcp", 1000, "nonce-1", body
+        )
+        result = authenticator.verify(
+            "client-a", credential.token, "bridge.inspect", "POST", "/mcp",
+            1000, "nonce-1", body, signature,
+        )
+        self.assertEqual(result.client_id, "client-a")
+
+    def test_signed_request_rejects_tampering_and_replay(self):
+        from termux_bridge.auth import RequestAuthenticator, sign_request
+        clock = FakeClock()
+        credentials = InMemoryCredentialStore(clock=clock, token_factory=lambda: "s" * 48)
+        credential = credentials.issue("client-a", ("bridge.inspect",))
+        authenticator = RequestAuthenticator(
+            credentials, ReplayGuard(clock=clock), clock=clock
+        )
+        signature = sign_request(
+            credential.token, "client-a", "POST", "/mcp", 1000, "nonce-2", b"original"
+        )
+        with self.assertRaises(AuthenticationError):
+            authenticator.verify(
+                "client-a", credential.token, "bridge.inspect", "POST", "/mcp",
+                1000, "nonce-2", b"tampered", signature,
+            )
+        authenticator.verify(
+            "client-a", credential.token, "bridge.inspect", "POST", "/mcp",
+            1000, "nonce-2", b"original", signature,
+        )
+        with self.assertRaises(AuthenticationError):
+            authenticator.verify(
+                "client-a", credential.token, "bridge.inspect", "POST", "/mcp",
+                1000, "nonce-2", b"original", signature,
+            )
+
+    def test_signed_request_rejects_expired_or_out_of_scope_request(self):
+        from termux_bridge.auth import RequestAuthenticator, sign_request
+        clock = FakeClock()
+        credentials = InMemoryCredentialStore(clock=clock, token_factory=lambda: "s" * 48)
+        credential = credentials.issue("client-a", ("bridge.inspect",))
+        authenticator = RequestAuthenticator(
+            credentials, ReplayGuard(clock=clock), clock=clock, max_clock_skew_seconds=5
+        )
+        signature = sign_request(
+            credential.token, "client-a", "GET", "/inspect", 900, "nonce-3"
+        )
+        with self.assertRaises(AuthenticationError):
+            authenticator.verify(
+                "client-a", credential.token, "bridge.inspect", "GET", "/inspect",
+                900, "nonce-3", b"", signature,
+            )
+        fresh = sign_request(
+            credential.token, "client-a", "GET", "/inspect", 1000, "nonce-4"
+        )
+        with self.assertRaises(AuthenticationError):
+            authenticator.verify(
+                "client-a", credential.token, "filesystem.write", "GET", "/inspect",
+                1000, "nonce-4", b"", fresh,
+            )
+
+    def test_signed_request_enforces_body_limit(self):
+        from termux_bridge.auth import RequestAuthenticator, sign_request
+        clock = FakeClock()
+        credentials = InMemoryCredentialStore(clock=clock, token_factory=lambda: "s" * 48)
+        credential = credentials.issue("client-a", ("bridge.inspect",))
+        authenticator = RequestAuthenticator(
+            credentials, ReplayGuard(clock=clock), clock=clock, max_body_bytes=2
+        )
+        body = b"abc"
+        signature = sign_request(
+            credential.token, "client-a", "POST", "/mcp", 1000, "nonce-5", body
+        )
+        with self.assertRaises(AuthenticationError):
+            authenticator.verify(
+                "client-a", credential.token, "bridge.inspect", "POST", "/mcp",
+                1000, "nonce-5", body, signature,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
