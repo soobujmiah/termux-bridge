@@ -84,5 +84,43 @@ class AuthenticationPrimitiveTests(unittest.TestCase):
             store.issue("client-a", ("inspect",), ttl_seconds=86401)
 
 
+    def test_owner_issued_pairing_code_is_single_use_and_scoped(self):
+        clock = FakeClock()
+        credentials = InMemoryCredentialStore(clock=clock, token_factory=lambda: "t" * 48)
+        from termux_bridge.auth import PairingCodeStore
+        pairings = PairingCodeStore(
+            credentials, clock=clock, code_factory=lambda: "p" * 48
+        )
+        code = pairings.issue(("inspect",), ttl_seconds=60)
+        credential = pairings.consume(code.code, "chatgpt-client")
+        verified = credentials.verify("chatgpt-client", credential.token, "inspect")
+        self.assertEqual(verified.scopes, ("inspect",))
+        with self.assertRaises(AuthenticationError):
+            pairings.consume(code.code, "second-client")
+
+    def test_pairing_code_expiry_and_capacity(self):
+        clock = FakeClock()
+        credentials = InMemoryCredentialStore(clock=clock, token_factory=lambda: "t" * 48)
+        from termux_bridge.auth import PairingCodeStore
+        pairings = PairingCodeStore(
+            credentials, clock=clock, code_factory=lambda: "p" * 48, max_pending=1
+        )
+        code = pairings.issue(("inspect",), ttl_seconds=30)
+        with self.assertRaises(AuthenticationError):
+            pairings.issue(("inspect",), ttl_seconds=30)
+        clock.now += 30
+        with self.assertRaises(AuthenticationError):
+            pairings.consume(code.code, "client-a")
+        self.assertEqual(pairings.issue(("inspect",), ttl_seconds=30).expires_at, 1060)
+
+    def test_pairing_code_rejects_unsafe_lifetime(self):
+        from termux_bridge.auth import PairingCodeStore
+        pairings = PairingCodeStore(
+            InMemoryCredentialStore(), code_factory=lambda: "p" * 48
+        )
+        with self.assertRaises(ValueError):
+            pairings.issue(("inspect",), ttl_seconds=10)
+
+
 if __name__ == "__main__":
     unittest.main()
