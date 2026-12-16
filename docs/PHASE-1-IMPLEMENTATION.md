@@ -1,7 +1,7 @@
 # Phase 1 — Native Termux Core Foundation
 
 **Branch:** `feature/phase-1-native-core`  
-**Status:** Core implementation complete for the defined read-only scope; GitHub Actions passes. Native Termux, Ternux schema, and MCP Inspector validation remain pending.
+**Status:** Core and opt-in bounded Native Termux terminal implementation complete for the current non-interactive scope; GitHub Actions passes. Native Termux, Ternux schema, and MCP Inspector validation remain pending.
 
 ## Scope implemented
 
@@ -12,7 +12,7 @@
 - Optional MCP stdio adapter mapping the Core API to two read-only tools.
 - CLI commands: `python -m termux_bridge inspect --json` and, with the optional MCP extra, `python -m termux_bridge serve-mcp`.
 - In-memory auth, pairing, request-signing, relay-envelope, and relay-broker prototypes. These are not production authentication or a network service.
-- Unit tests for Core, policy, runner, audit, discovery, Ternux, MCP adapter, authentication, and relay components.
+- Owner-controlled private local config for Safe/Full Access mode; Safe is default and invalid or permissive config fails closed.\n- Bounded Native Termux shell execution, exposed as an MCP tool only after the local owner grant; timeout, output caps, and process-group cleanup.\n- Unit tests for Core, policy, runner, audit, discovery, Ternux, MCP adapter, authentication, relay, and terminal components.
 
 ## MCP boundary
 
