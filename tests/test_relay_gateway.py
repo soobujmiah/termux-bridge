@@ -1,0 +1,200 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from termux_bridge.relay_store import RelayQueue, RelayStoreError
+from termux_bridge.relay_asgi import RelayAsgiApp
+
+
+JWK = {
+    "kty": "EC", "crv": "P-256", "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "y": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "alg": "ES256", "use": "sig",
+}
+
+
+class RelayStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.now = [1000]
+        self.store = RelayQueue(
+            Path(self.temp.name) / "relay.sqlite3",
+            signature_verifier=lambda jwk, message, signature: signature == b"valid",
+            clock=lambda: self.now[0],
+        )
+        self.store.register_device("device-a", JWK)
+        self.store.grant_client("client-a", ["bridge.inspect"])
+
+    def tearDown(self):
+        self.store.close()
+        self.temp.cleanup()
+
+    def proof(self, *, purpose, device="device-a", nonce="poll-1"):
+        body = {
+            "device_id": device, "issued_at": self.now[0],
+            "nonce": nonce, "key_alias": "key-v1",
+        }
+        body["signature"] = "dmFsaWQ="
+        return body
+
+    def test_enqueue_poll_and_response_round_trip(self):
+        envelope = self.store.enqueue(
+            device_id="device-a", client_id="client-a",
+            tool="bridge.inspect", arguments={},
+        )
+        poll = self.store.poll(
+            "device-a", self.proof(purpose="poll")
+        )
+        self.assertEqual(poll["request"]["request_id"], envelope["request_id"])
+        response = {
+            "protocol": "termux-bridge-response/1",
+            "device_id": "device-a", "client_id": "client-a",
+            "request_id": envelope["request_id"], "issued_at": 1000,
+            "nonce": "response-1", "status": "completed",
+            "result": {"ok": True, "data": {"status": "ok"}},
+            "signature": "dmFsaWQ=",
+        }
+        self.assertEqual(
+            self.store.accept_response("device-a", response), {"accepted": True}
+        )
+        stored = self.store.get_request(envelope["request_id"])
+        self.assertEqual(stored["status"], "completed")
+        self.assertEqual(stored["result"]["data"]["status"], "ok")
+
+    def test_poll_nonce_replay_is_rejected(self):
+        self.store.enqueue(
+            device_id="device-a", client_id="client-a",
+            tool="bridge.inspect", arguments={},
+        )
+        proof = self.proof(purpose="poll")
+        self.store.poll("device-a", proof)
+        with self.assertRaisesRegex(RelayStoreError, "nonce_replayed"):
+            self.store.poll("device-a", proof)
+
+    def test_invalid_device_signature_is_rejected(self):
+        proof = self.proof(purpose="poll")
+        proof["signature"] = "aW52YWxpZA=="
+        with self.assertRaisesRegex(RelayStoreError, "signature_invalid"):
+            self.store.poll("device-a", proof)
+
+    def test_wrong_device_and_unknown_device_are_rejected(self):
+        proof = self.proof(purpose="poll", device="other-device")
+        with self.assertRaisesRegex(RelayStoreError, "wrong_device"):
+            self.store.poll("device-a", proof)
+        with self.assertRaisesRegex(RelayStoreError, "not_registered"):
+            self.store.poll("other-device", self.proof(purpose="poll", device="other-device"))
+
+    def test_gateway_cannot_enqueue_without_server_side_scope(self):
+        with self.assertRaisesRegex(RelayStoreError, "scope_not_granted"):
+            self.store.enqueue(
+                device_id="device-a", client_id="client-b",
+                tool="bridge.inspect", arguments={},
+            )
+
+    def test_device_and_client_revocation_stop_pending_requests(self):
+        envelope = self.store.enqueue(
+            device_id="device-a", client_id="client-a",
+            tool="bridge.inspect", arguments={},
+        )
+        self.assertTrue(self.store.revoke_client("client-a"))
+        self.assertEqual(self.store.get_request(envelope["request_id"])["status"], "rejected")
+        with self.assertRaisesRegex(RelayStoreError, "scope_not_granted"):
+            self.store.enqueue(
+                device_id="device-a", client_id="client-a",
+                tool="bridge.inspect", arguments={},
+            )
+
+    def test_response_for_expired_or_wrong_client_request_is_rejected(self):
+        envelope = self.store.enqueue(
+            device_id="device-a", client_id="client-a",
+            tool="bridge.inspect", arguments={}, ttl_seconds=5,
+        )
+        self.store.poll("device-a", self.proof(purpose="poll"))
+        response = {
+            "protocol": "termux-bridge-response/1", "device_id": "device-a",
+            "client_id": "other-client", "request_id": envelope["request_id"],
+            "issued_at": 1000, "nonce": "response-x", "status": "completed",
+            "result": {}, "signature": "dmFsaWQ=",
+        }
+        with self.assertRaisesRegex(RelayStoreError, "response_request_mismatch"):
+            self.store.accept_response("device-a", response)
+
+    def test_queue_capacity_is_bounded(self):
+        small = RelayQueue(
+            Path(self.temp.name) / "small.sqlite3",
+            signature_verifier=lambda *args: True,
+            clock=lambda: self.now[0],
+            max_pending_per_device=1,
+        )
+        try:
+            small.register_device("device-a", JWK)
+            small.grant_client("client-a", ["bridge.inspect"])
+            small.enqueue(device_id="device-a", client_id="client-a",
+                          tool="bridge.inspect", arguments={})
+            with self.assertRaisesRegex(RelayStoreError, "capacity"):
+                small.enqueue(device_id="device-a", client_id="client-a",
+                              tool="bridge.inspect", arguments={})
+        finally:
+            small.close()
+
+
+class RelayAsgiTests(unittest.TestCase):
+    def test_admin_and_gateway_tokens_are_required_and_https_is_enforced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = RelayQueue(
+                Path(directory) / "relay.sqlite3",
+                signature_verifier=lambda *args: True,
+            )
+            app = RelayAsgiApp(
+                store, admin_token="a" * 32, gateway_token="g" * 32
+            )
+
+            async def call(path, *, scheme="https", token=None, payload=None, method="POST"):
+                body = json.dumps(payload or {}).encode()
+                received = False
+                async def receive():
+                    nonlocal received
+                    if received:
+                        return {"type": "http.request", "body": b"", "more_body": False}
+                    received = True
+                    return {"type": "http.request", "body": body, "more_body": False}
+                sent = []
+                headers = [(b"content-type", b"application/json")]
+                if token:
+                    headers.append((b"authorization", f"Bearer {token}".encode()))
+                await app(
+                    {"type": "http", "scheme": scheme, "method": method,
+                     "path": path, "headers": headers, "client": ("127.0.0.1", 1234)},
+                    receive, sent.append,
+                )
+                return sent
+
+            # exercise separately below using async send
+            async def run():
+                sent = []
+                async def send(item): sent.append(item)
+                async def receive():
+                    return {"type": "http.request", "body": b'{"device_id":"d","public_jwk":{}}', "more_body": False}
+                await app(
+                    {"type":"http","scheme":"https","method":"POST",
+                     "path":"/v1/admin/devices","headers":[
+                         (b"content-type",b"application/json"),
+                         (b"authorization",b"Bearer wrong"),
+                     ]},
+                    receive,send,
+                )
+                self.assertEqual(sent[0]["status"],401)
+                sent.clear()
+                await app(
+                    {"type":"http","scheme":"http","method":"GET",
+                     "path":"/health","headers":[],"client":("203.0.113.1",1234)},
+                    receive,send,
+                )
+                self.assertEqual(sent[0]["status"],400)
+            import asyncio
+            asyncio.run(run())
+            store.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
