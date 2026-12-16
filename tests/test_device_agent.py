@@ -187,7 +187,7 @@ class DevicePollingAgentTests(unittest.TestCase):
                 json.dumps(public_jwk, sort_keys=True, separators=(",", ":")).encode()
             ).hexdigest()
             store.register_device(device_id, public_jwk)
-            store.grant_client("client-a", ["bridge.inspect"])
+            store.grant_client("client-a", ["bridge.inspect"], device_id=device_id)
             envelope = store.enqueue(
                 device_id=device_id, client_id="client-a",
                 tool="bridge.inspect", arguments={},
