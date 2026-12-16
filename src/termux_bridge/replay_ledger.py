@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable
 
 
-_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+_ID_RE = re.compile(r"^[A-Za-z0-9._:|@+-]{1,128}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _SCHEMA_VERSION = 1
 
