@@ -184,8 +184,13 @@ class PairingCodeStore:
 
     def consume(self, code: str, client_id: str,
                 ttl_seconds: int = 3600) -> ClientCredential:
-        if not isinstance(code, str) or not code or not client_id:
+        if not isinstance(code, str) or not code or not isinstance(client_id, str):
             raise AuthenticationError("pairing_code_invalid_or_expired")
+        # Validate all credential parameters before consuming the one-time code.
+        if not client_id or len(client_id) > 128:
+            raise AuthenticationError("pairing_client_invalid")
+        if ttl_seconds < 1 or ttl_seconds > 86400:
+            raise AuthenticationError("pairing_lifetime_invalid")
         digest = hashlib.sha256(code.encode("utf-8")).digest()
         with self._lock:
             now = int(self._clock())
