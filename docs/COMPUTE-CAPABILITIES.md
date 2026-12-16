@@ -1,0 +1,49 @@
+# Compute Capabilities and Evidence Policy
+
+**Status:** Capability contract; detected support must be reported dynamically.
+
+## Capability principle
+
+Termux Bridge exposes the compute the device can actually use—not every hardware feature the phone physically contains. Each capability is scoped to an environment and must include detection status, qualification evidence, limitations, and permission requirements.
+
+## Capability families
+
+| Family | Meaning | Evidence required |
+|---|---|---|
+| CPU execution | Native Termux command/process workloads | Architecture, runtime, bounded smoke test |
+| Filesystem | Operations in approved workspace roots | Canonical path and confinement tests |
+| Development | Git, language runtimes, build tools | Exact tool/version and successful test/build |
+| Native package management | Termux `pkg` operations | Package source, plan, approval, verification |
+| Guest execution | Optional Ternux-managed Debian/other guest | Ternux version/schema and explicit guest command test |
+| GPU compute/render | Hardware-accelerated workload | Driver/backend, environment, representative workload result |
+| GUI/display | Workload can access a healthy display | Display health and ownership; GUI success test |
+| Artifact handoff | Return generated outputs to AI client | Size/type policy and end-to-end retrieval test |
+
+## Known device evidence (planning context, not a live Bridge report)
+
+The project owner has previously validated an Android device with Snapdragon 8s Gen 4 / Adreno 825 and a Debian PRoot graphics path using Mesa Turnip/Zink. A Blender EEVEE Next test reportedly completed successfully in that guest. This is historical project context, not current runtime telemetry or a Bridge acceptance result.
+
+Native Termux Vulkan tests have previously shown a software renderer (llvmpipe), while the Debian guest path showed Adreno 825 through Zink/Turnip. Do not collapse these into a generic "GPU supported" claim. Native and guest capabilities must be detected separately at runtime.
+
+## Capability response
+
+Each capability should report:
+- stable capability ID and schema version;
+- environment target (native or named guest);
+- status: available, unavailable, unsupported, unverified, or degraded;
+- required permissions and approval level;
+- detected implementation/driver/tool version where safe;
+- evidence timestamp and test identifier;
+- known limitations and resource bounds.
+
+## Safety and honesty
+
+A GPU device being present does not prove compute access. A renderer name alone does not prove a successful workload. A display socket alone does not prove a healthy GUI session. Do not auto-start guests, displays, services, or install dependencies to make a capability appear available. Any lifecycle change requires explicit owner approval.
+
+## Initial implementation order
+
+1. Read-only Native Termux CPU/runtime/filesystem discovery.
+2. Read-only Ternux and optional guest discovery.
+3. Build/test toolchain discovery.
+4. GPU/GUI capability inspection without lifecycle mutation.
+5. Workload qualification only after an approved test plan.
