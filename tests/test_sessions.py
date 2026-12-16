@@ -7,10 +7,12 @@ from termux_bridge.sessions import NativeSessionManager
 
 class NativeSessionManagerTests(unittest.TestCase):
     def make_manager(self, **kwargs):
-        return NativeSessionManager(
-            enabled=True, shell_path="/bin/sh",
-            default_cwd=tempfile.gettempdir(), max_wait_seconds=1, **kwargs
-        )
+        options = {
+            "enabled": True, "shell_path": "/bin/sh",
+            "default_cwd": tempfile.gettempdir(), "max_wait_seconds": 1,
+        }
+        options.update(kwargs)
+        return NativeSessionManager(**options)
 
     def read_until(self, manager, sid, marker):
         output = ""
