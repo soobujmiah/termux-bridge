@@ -96,6 +96,13 @@ class RelayQueue:
                 );
                 CREATE INDEX IF NOT EXISTS relay_queue_idx
                   ON relay_requests(device_id,status,created_at);
+                CREATE TABLE IF NOT EXISTS rate_events(
+                    actor TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    occurred_at INTEGER NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS rate_events_idx
+                  ON rate_events(actor,action,occurred_at);
             """)
             self.db.execute("PRAGMA foreign_keys=ON")
             self.path.chmod(0o600)
@@ -227,6 +234,7 @@ class RelayQueue:
         with self._lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
+                self._rate_limit(device_id, "device_proof", limit=120)
                 self._accept_nonce(device_id, body.get("nonce"), now)
                 self.db.execute(
                     "UPDATE devices SET last_seen=? WHERE device_id=?",
@@ -237,6 +245,24 @@ class RelayQueue:
                 self.db.execute("ROLLBACK")
                 raise
         return jwk
+
+    def _rate_limit(self, actor: str, action: str, *, limit: int,
+                    window_seconds: int = 60) -> None:
+        now = int(self.clock())
+        self.db.execute(
+            "DELETE FROM rate_events WHERE occurred_at < ?",
+            (now - window_seconds,),
+        )
+        count = self.db.execute(
+            "SELECT COUNT(*) FROM rate_events WHERE actor=? AND action=? AND occurred_at>=?",
+            (actor, action, now - window_seconds),
+        ).fetchone()[0]
+        if count >= limit:
+            raise RelayStoreError("rate_limit_exceeded")
+        self.db.execute(
+            "INSERT INTO rate_events(actor,action,occurred_at) VALUES(?,?,?)",
+            (actor, action, now),
+        )
 
     def _prune_locked(self, now: int) -> None:
         self.db.execute(
@@ -255,6 +281,7 @@ class RelayQueue:
         scope = _SCOPE_TOOLS[tool]
         with self._lock:
             self._prune_locked(int(self.clock()))
+            self._rate_limit(client_id, "gateway_enqueue", limit=60)
             self._device_key(device_id)
             allowed = self.db.execute(
                 "SELECT 1 FROM client_scopes WHERE client_id=? AND scope=? AND active=1",
