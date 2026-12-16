@@ -101,11 +101,14 @@ def create_request(*, device_id: str, client_id: str, scope: str, tool: str,
                    arguments: dict[str, Any] | None = None,
                    ttl_seconds: int = 60,
                    clock: Callable[[], float] = time.time) -> RelayRequest:
+    if not isinstance(tool, str) or not isinstance(scope, str):
+        raise RelayProtocolError("tool_scope_mismatch")
     if tool not in _ALLOWED_TOOLS or _ALLOWED_TOOLS[tool] != scope:
         raise RelayProtocolError("tool_scope_mismatch")
-    if not device_id or len(device_id) > 128 or not client_id or len(client_id) > 128:
+    if (not isinstance(device_id, str) or not device_id or len(device_id) > 128
+            or not isinstance(client_id, str) or not client_id or len(client_id) > 128):
         raise RelayProtocolError("invalid_identity")
-    if ttl_seconds < 1 or ttl_seconds > MAX_TTL_SECONDS:
+    if type(ttl_seconds) is not int or ttl_seconds < 1 or ttl_seconds > MAX_TTL_SECONDS:
         raise RelayProtocolError("invalid_request_lifetime")
     args = {} if arguments is None else arguments
     if not isinstance(args, dict):
