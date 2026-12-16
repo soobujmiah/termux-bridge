@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import subprocess
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,10 @@ class ReadOnlyCommandRunner:
         self.timeout_seconds = timeout_seconds
         self.output_limit_bytes = output_limit_bytes
 
+    def _limit(self, value: str) -> str:
+        raw = value.encode("utf-8", errors="replace")[: self.output_limit_bytes]
+        return raw.decode("utf-8", errors="ignore")
+
     def run(self, argv: tuple[str, ...] | list[str]) -> CommandResult:
         args = tuple(argv)
         if not args or any(not isinstance(part, str) or not part for part in args):
@@ -45,8 +49,8 @@ class ReadOnlyCommandRunner:
                 stdin=subprocess.DEVNULL,
                 env=None,
             )
-            stdout = completed.stdout[: self.output_limit_bytes]
-            stderr = completed.stderr[: self.output_limit_bytes]
+            stdout = self._limit(completed.stdout)
+            stderr = self._limit(completed.stderr)
             status = "ok" if completed.returncode == 0 else "failed"
             return CommandResult(args, status, completed.returncode, stdout, stderr)
         except FileNotFoundError:
