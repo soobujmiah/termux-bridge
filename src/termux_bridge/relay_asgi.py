@@ -151,7 +151,13 @@ class RelayAsgiApp:
                 value[key] = item
             return value
 
-        data = json.loads(b"".join(chunks).decode("utf-8"), object_pairs_hook=no_duplicate_keys)
+        def reject_constant(_value):
+            raise ValueError("non_finite_json_number")
+        data = json.loads(
+            b"".join(chunks).decode("utf-8"),
+            object_pairs_hook=no_duplicate_keys,
+            parse_constant=reject_constant,
+        )
         if not isinstance(data, dict):
             raise ValueError("json_object_required")
         return data
