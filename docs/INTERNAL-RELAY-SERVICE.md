@@ -16,7 +16,7 @@
 | Route | Authentication | Purpose |
 |---|---|---|
 | `POST /v1/admin/devices` | Admin bearer token | Register device public JWK |
-| `POST /v1/admin/clients` | Admin bearer token | Set gateway-side client scopes |
+| `POST /v1/admin/clients` | Admin bearer token | Set client scopes and bind them to one device |
 | `POST /v1/admin/devices/{id}/revoke` | Admin bearer token | Revoke device and pending work |
 | `POST /v1/admin/clients/{id}/revoke` | Admin bearer token | Revoke client and pending work |
 | `POST /v1/gateway/requests` | Gateway service bearer token | Enqueue a scoped tool request |
@@ -33,13 +33,15 @@ The device signs the canonical JSON body (excluding the signature field), prefix
 2. Inspect device identity with `termux-bridge device-identity status`. The output includes a SHA-256 device ID derived from the public JWK.
 3. Create the key only after the owner chooses to do so: `termux-bridge device-identity init`.
 4. Register the public JWK and device ID with the relay administrator through the authenticated admin API.
-5. Grant a client locally. Start with read-only scopes:
+5. Obtain the authenticated account's stable `sub` claim from the MCP `bridge_identity` tool (or your IdP). The same exact value is the Bridge `client_id` on both server and device.
+6. Grant the client to this exact device through the admin API using `client_id`, `device_id`, and read-only scopes. A client is not authorized to another device by default.
+7. Grant the same scopes locally. Start with read-only scopes:
 
 ```sh
 termux-bridge remote-client grant --client-id chatgpt-app --scope bridge.inspect --scope bridge.policy.preview
 ```
 
-6. Start the foreground device agent:
+8. Start the foreground device agent:
 
 ```sh
 termux-bridge serve-device --server-url https://relay.example.invalid --poll-interval 15
@@ -48,6 +50,16 @@ termux-bridge serve-device --server-url https://relay.example.invalid --poll-int
 The agent requires a hardware-backed key with non-interactive signing. It opens outbound HTTPS only and stops with Ctrl+C. It does not install a background service, alter Android lifecycle state, or open a local listener.
 
 Terminal scopes require both a device-local remote-client grant and the separate local Native Full Access grant. Do not grant terminal scopes until the gateway's ChatGPT identity authentication and security review are complete.
+
+## ChatGPT-facing MCP gateway
+
+The repository now includes an OAuth-protected Streamable HTTP MCP gateway. It is a resource server: it validates access tokens issued by an external OAuth 2.1 identity provider and does not host a login page or issue tokens.
+
+The external provider must support authorization-code + PKCE (S256), ChatGPT's current client identification method (CIMD or supported DCR), and issue an access token whose audience is the exact MCP resource URL and whose scope includes `bridge.remote`. The gateway validates issuer, audience, expiry, signature, and scope using the provider's JWKS. The authenticated OIDC `sub` becomes the Bridge client ID. The MCP `bridge_identity` tool reveals that opaque ID for owner provisioning.
+
+Configure the MCP resource URL, OAuth issuer, audience, JWKS URL, the shared relay database path, and TLS key/certificate. Start `termux-bridge serve-mcp-gateway`. The MCP endpoint is `/mcp`; it exposes device listing, read-only inspection/policy preview, bounded terminal execution, and persistent terminal session tools. Every tool is additionally gated by server-side client/device scopes and device-local grants. The remote terminal tools are still unavailable unless the separate Native Full Access grant is active on the phone.
+
+This project supplies the OAuth resource-server verifier, not the external authorization server. It does not verify OpenAI-managed client mTLS certificates yet. Configure an established identity provider that supports ChatGPT's required OAuth/CIMD flow and verify the complete handshake before production use.
 
 ## Relay server setup
 
@@ -63,16 +75,18 @@ Configure these environment variables through the hosting platform's secret mana
 - `TERMUX_BRIDGE_ADMIN_TOKEN`: random secret of at least 32 characters.
 - `TERMUX_BRIDGE_GATEWAY_TOKEN`: separate random secret of at least 32 characters.
 - `TERMUX_BRIDGE_TLS_CERT` and `TERMUX_BRIDGE_TLS_KEY`: TLS certificate and private key.
+- For the MCP gateway: `TERMUX_BRIDGE_MCP_RESOURCE_URL`, `TERMUX_BRIDGE_OAUTH_ISSUER`, `TERMUX_BRIDGE_OAUTH_AUDIENCE`, and `TERMUX_BRIDGE_OAUTH_JWKS_URI`.
+- `TERMUX_BRIDGE_MCP_PORT`: optional MCP gateway port (default 8787).
 - Optional `TERMUX_BRIDGE_BIND` and `TERMUX_BRIDGE_PORT`; defaults are loopback and 8766.
 
-Start with `termux-bridge serve-relay`. The server refuses to start without TLS material. Keep the admin API and gateway service token private. The gateway token must be held only by a trusted server-side ChatGPT MCP/OAuth gateway; never embed it in an app, browser, or device.
+Start the internal device/admin API with `termux-bridge serve-relay` and the ChatGPT MCP endpoint with `termux-bridge serve-mcp-gateway`. Both require TLS material and share the same persistent database file. Keep admin and gateway service tokens private. The MCP endpoint uses OAuth access tokens, not the static internal gateway token.
 
 ## Security and operational limits
 
 - HTTPS certificate validation is mandatory on the device; redirects and plain HTTP relay URLs are rejected.
 - Device proofs use P-256 signatures; server-side verification requires `cryptography`.
 - Admin and gateway bearer tokens are separate. This API expects a trusted upstream gateway to authenticate the actual ChatGPT user and map that verified identity to a server-side `client_id`.
-- **This project does not yet implement that upstream OAuth 2.1 / OpenAI MCP identity layer.** Do not expose the gateway enqueue API directly to ChatGPT clients or treat a caller-supplied `client_id` as authenticated.
+- The MCP gateway now verifies OAuth 2.1 resource-server tokens from an external provider, but it does not implement the authorization server, login/consent UI, CIMD registration, or OpenAI-managed client mTLS verification. The identity provider must be configured and tested before production.
 - Device-local client grants are an independent second gate. Server-side scopes and local grants must both allow a tool.
 - The relay stores request arguments and bounded result payloads in SQLite for up to one hour. Use encrypted persistent storage, restrict database access, and define the host's backup/retention policy.
 - Queue capacity is bounded per device; gateway enqueue and device proofs have durable per-minute rate limits; request TTL is at most 120 seconds.
@@ -83,7 +97,7 @@ Start with `termux-bridge serve-relay`. The server refuses to start without TLS 
 
 ## Not yet implemented
 
-- ChatGPT-facing MCP Streamable HTTP server with OAuth 2.1 and OpenAI client identity verification.
+- External OAuth provider registration/configuration, authorization-code PKCE + CIMD/DCR acceptance testing, and OpenAI-managed client mTLS verification.
 - Public deployment, domain, managed secrets, encrypted backups, monitoring and incident response.
 - Owner-friendly device pairing UI, QR/pairing-code workflow and key rotation.
 - Multi-worker shared database and durable response outbox.
