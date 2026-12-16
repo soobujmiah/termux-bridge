@@ -13,7 +13,7 @@ Use a split control plane with device-initiated outbound HTTPS polling for the f
 
 1. **ChatGPT-facing gateway:** a stable public HTTPS MCP Streamable HTTP endpoint at `/mcp`. Authenticate the ChatGPT user with OAuth 2.1 and validate OpenAI's supported MCP client identity mechanism (including OpenAI-managed mTLS where configured). Each MCP tool is annotated with its own security scheme and least-privilege scope.
 2. **Device channel:** the phone runs a local Bridge agent that initiates outbound HTTPS long-poll requests to the relay. The phone never accepts inbound connections. Poll requests use short-lived leases and bounded wait durations; the device sends bounded responses over the same authenticated device channel.
-3. **Device identity:** use a per-install asymmetric key pair. The private key must be protected by Android Keystore for production. A plain file with mode 0600 under the Termux app sandbox is acceptable only for local development and must be explicitly marked as software-key / lower assurance. If Termux cannot access Keystore directly, implement a small, auditable Android companion helper rather than silently claiming hardware-backed security.
+3. **Device identity:** use a per-install P-256 ECDSA key pair through the official Termux:API `termux-keystore` interface. The private key remains in Android Keystore; the device signs request proofs with `SHA256withECDSA`. Read the detailed key metadata and require `inside_secure_hardware=true` for the production hardware-backed assurance tier. If the device reports false, allow only an explicitly labelled lower-assurance development mode or refuse production pairing. Never export or copy the private key into a Termux file. The key's actual hardware backing must be measured on the target phone, not assumed from the API name.
 4. **Pairing:** pairing is initiated by the authenticated ChatGPT client but cannot complete remotely. The device receives a pending request, displays the exact client identity and requested scopes locally, and requires an explicit owner action before the gateway issues a scoped client-device grant.
 5. **Request authorization:** the gateway authenticates the ChatGPT user and routes only to an already paired device. The device verifies the gateway signature, request ID, device ID, client ID, expiry, scope, and payload bounds, then re-evaluates its own current policy immediately before dispatch.
 6. **Replay protection:** use durable uniqueness constraints for request IDs/nonces on both gateway and device sides. Fail closed when replay state is unavailable or storage is full. Never rely on a process-local in-memory replay cache for production.
@@ -40,13 +40,17 @@ The device is the final policy enforcement point. A valid ChatGPT OAuth token, O
 ## Required implementation gates
 
 - Threat model and protocol review.
-- Android Keystore proof-of-possession test on the supported Android version, or a documented lower-assurance development mode.
+- Termux:API keystore generation/signing/proof-of-possession test on the supported Android version; record `inside_secure_hardware` and fail the production hardware-backed gate if false.
 - Concurrent pairing redemption, expiry, wrong-client, wrong-device, scope escalation, revoke, and replay tests.
 - Gateway signature validation and durable device-side nonce/request replay tests.
 - Queue saturation, database failure, lease expiry, clock skew, reconnect, duplicate delivery, and cancellation tests.
 - MCP OAuth and OpenAI client identity validation at the public gateway.
 - ChatGPT web and Android app acceptance tests. A directory listing alone is not proof of Android Go app invocation support.
 - Independent security review before remote Full Access is enabled.
+
+## Device identity implementation notes
+
+The Termux:API Keystore implementation uses Android's `AndroidKeyStore` provider, supports EC keys, and exposes an `inside_secure_hardware` property in detailed key listing. It does not expose Ed25519 in the current API; therefore the device signature algorithm is P-256 ECDSA with SHA-256. The Bridge must pin and test the exact Termux:API CLI syntax and signature encoding before relying on it. Reference implementation: https://github.com/termux/termux-api/blob/master/app/src/main/java/com/termux/api/apis/KeystoreAPI.java.
 
 ## Consequences
 
