@@ -31,6 +31,7 @@ This is a protocol primitive, not a completed pairing UX. It does not prove the 
 - No pairing code, owner approval UX, secure persistent storage, key rotation workflow, remote middleware, TLS termination, request-signature format, or relay is implemented.
 - Nonce guard is process-local; it does not coordinate across replicas or survive restarts.
 - Bearer tokens must be sent in an Authorization header, never query parameters or URLs.
+- HMAC request binding prevents undetected payload alteration and replay, but it does not make a stolen bearer token safe: the token is the HMAC key and must be protected like a password. This is not asymmetric device identity or proof against a compromised client.
 - A valid client credential authenticates identity only. It does not authorize a device operation or satisfy an owner approval requirement.
 
 Do not expose this as a remote endpoint. Before remote use, implement a reviewed pairing flow, secure persistence, token rotation, per-request authentication middleware, canonical request signing or equivalent replay binding, distributed replay protection where needed, rate limits, and independent security tests.
