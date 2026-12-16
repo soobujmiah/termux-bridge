@@ -21,6 +21,7 @@ class TernuxTests(unittest.TestCase):
         self.assertEqual(_parse_json_payload('{"items":[]}')[1], "schema_version_missing")
         self.assertEqual(_parse_json_payload('[]')[1], "json_root_not_object")
         self.assertEqual(_parse_json_payload('not json')[1], "invalid_json")
+        self.assertEqual(_parse_json_payload('{"schema_version":true}')[1], "schema_version_missing")
 
     @patch("termux_bridge.ternux.shutil.which", return_value=None)
     def test_missing_tx_is_not_an_error(self, _which):
