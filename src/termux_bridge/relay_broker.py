@@ -77,7 +77,7 @@ class RelayBroker:
 
     def register_device(self, identity: DeviceIdentity, *, owner_approved: bool) -> DeviceLease:
         self._validate_identity(identity)
-        if not owner_approved:
+        if owner_approved is not True:
             raise RelayBrokerError("owner_approval_required")
         device_id = identity.device_id
         with self._lock:
@@ -98,7 +98,7 @@ class RelayBroker:
 
     def grant_client(self, device_id: str, client_id: str, scopes: set[str], *,
                      owner_approved: bool) -> None:
-        if not owner_approved:
+        if owner_approved is not True:
             raise RelayBrokerError("owner_approval_required")
         if not isinstance(client_id, str) or not client_id or len(client_id) > 128:
             raise RelayBrokerError("invalid_client_grant")
@@ -189,6 +189,8 @@ class RelayBroker:
 
     def complete(self, identity: DeviceIdentity, lease_id: str, request_id: str,
                  response: dict[str, Any]) -> None:
+        if not isinstance(request_id, str) or not request_id or len(request_id) > 256:
+            raise RelayBrokerError("invalid_request_id")
         if not isinstance(response, dict):
             raise RelayBrokerError("response_must_be_object")
         try:
@@ -219,6 +221,9 @@ class RelayBroker:
             self._store_response_locked(request_id, pending.request.client_id, response_copy)
 
     def take_response(self, request_id: str, *, authenticated_client_id: str) -> dict[str, Any] | None:
+        if (not isinstance(request_id, str) or not request_id or len(request_id) > 256
+                or not isinstance(authenticated_client_id, str) or not authenticated_client_id):
+            raise RelayBrokerError("invalid_response_lookup")
         with self._lock:
             owner = self._response_owners.get(request_id)
             if owner is not None and owner != authenticated_client_id:
@@ -237,7 +242,7 @@ class RelayBroker:
             self._drop_device_locked(identity.device_id, "device_disconnected")
 
     def _validate_identity(self, identity: DeviceIdentity) -> None:
-        if (not isinstance(identity, DeviceIdentity) or not identity.proof_verified
+        if (not isinstance(identity, DeviceIdentity) or identity.proof_verified is not True
                 or not isinstance(identity.device_id, str) or not identity.device_id
                 or len(identity.device_id) > 128):
             raise RelayBrokerError("device_identity_not_verified")
