@@ -1,43 +1,37 @@
 # Ternux Integration Contract
 
-**Status:** Based on documented Ternux CLI interfaces known during planning. Revalidate against each target installed release before implementation.
+**Status:** Based on documented Ternux interfaces known during planning. Revalidate against the installed release before implementation.
 
-## Ownership
+## Ownership boundary
 
-Ternux exclusively owns PRoot guests, desktop profiles, display lifecycle, GPU configuration, and its managed services. Bridge is a client, not a replacement manager.
+Native Termux is Bridge's host/control plane. Ternux exclusively owns optional PRoot guests, desktop profiles, display lifecycle, GPU configuration, and Ternux-managed services. Bridge is an integration client, not a parallel manager.
 
-## Documented interfaces identified
+## Read-only discovery candidates
 
-- tx --version
-- tx status
-- tx distro list
-- tx distro exec NAME -- COMMAND
-- tx doctor gpu
-- tx manager capabilities --json
-- tx manager guests --json
-- tx manager displays --json
-- tx manager ssh --json
-- tx manager status [--json]
-- tx manager serve (documented read-only foreground local Unix-socket service)
+- `tx --version`
+- `tx status`
+- `tx distro list`
+- `tx doctor gpu`
+- `tx manager capabilities --json`
+- `tx manager guests --json`
+- `tx manager displays --json`
+- `tx manager ssh --json`
+- `tx manager status --json` where supported
 
-Some commands mutate state, including service, guest, and SSH lifecycle commands. Bridge must not invoke mutating commands without explicit approval.
-
-## Discovery sequence
-
-Resolve host tx executable; read version; query documented capability and guest JSON; validate schema_version; query display/manager status only when needed. Record unavailable fields without guessing. Maintain tested fixtures for each supported Ternux version.
+Validate `schema_version` and maintain fixtures for tested releases. Commands with lifecycle effects must be treated as mutating even if their names look administrative.
 
 ## Guest execution
 
-Use the documented form: tx distro exec NAME -- COMMAND [ARG ...]. Do not assume guest companion CLI manages host lifecycle. Do not use guessed commands or private shell implementation details.
+Use documented form: `tx distro exec NAME -- COMMAND [ARG ...]`. Environment identity must be explicit. Do not silently start a stopped guest or install PRoot.
 
-## SSH and network
+## SSH and connectivity
 
-Ternux's SSH manager owns its SSH lifecycle and configuration. Reuse documented status/enrollment/start interfaces only with user approval. Never independently rewrite sshd configuration or assume bare sshd is safely bound.
+Ternux's SSH manager owns SSH lifecycle and configuration. Do not independently rewrite sshd configuration or assume a bare sshd is safely bound. Prefer the Bridge's own outbound authenticated device channel for remote relay architecture; use Ternux SSH only as a separately approved, documented capability if a real requirement exists.
 
 ## Display and GPU
 
-Query documented display state before work. A socket or stale session file is not proof of a healthy display. Never stop a display Bridge did not start and own. Do not duplicate Ternux GPU/desktop setup. Existing Blender GPU MCP remains a separate application adapter.
+Query display state before work. A stale session record or open socket does not prove a healthy display. Never stop a display Bridge did not start and own. Do not duplicate Ternux GPU/desktop setup. Existing Blender GPU MCP remains an application-specific adapter that may be registered through Bridge policy.
 
 ## Compatibility
 
-Maintain a matrix of Bridge releases, tested Ternux versions, and schema versions. Unknown schemas fail closed. Missing public interfaces mean incompatibility; do not scrape internals.
+Maintain a matrix of Bridge version, tested Ternux version, and schema versions. Unknown schemas fail closed. Missing public interfaces mean unsupported integration; do not scrape internals or infer hidden commands.
