@@ -9,6 +9,9 @@
 - Constant-time digest comparison.
 - Per-client scopes, expiry, revocation, and thread-safe credential operations.
 - Single-use nonce tracking per client with TTL, a hard capacity limit, and thread-safe replay rejection.
+- HMAC-SHA256 request proof bound to client ID, HTTP method, exact path, timestamp, nonce, and request-body digest.
+- Request verification enforces client scope, bounded clock skew, body-size limits, signature comparison, and nonce replay rejection.
+- Invalid pairing redemption parameters are checked before the one-time code is consumed.
 - Fail-closed errors for invalid, expired, revoked, out-of-scope, replayed, or capacity-exceeded requests.
 
 ## Owner-issued pairing-code primitive
