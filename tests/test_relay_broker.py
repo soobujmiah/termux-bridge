@@ -1,0 +1,79 @@
+import unittest
+
+from termux_bridge.relay import create_request
+from termux_bridge.relay_broker import DeviceIdentity, RelayBroker, RelayBrokerError
+
+
+class Clock:
+    def __init__(self, now=1000):
+        self.now = now
+    def __call__(self):
+        return self.now
+
+
+class RelayBrokerTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.broker = RelayBroker(clock=self.clock, max_pending_per_device=1, lease_seconds=10)
+        self.identity = DeviceIdentity("phone-a", True)
+        self.lease = self.broker.register_device(self.identity, owner_approved=True)
+        self.broker.grant_client("phone-a", "chatgpt-app", {"bridge.inspect"}, owner_approved=True)
+
+    def request(self, client="chatgpt-app"):
+        return create_request(device_id="phone-a", client_id=client,
+                              scope="bridge.inspect", tool="bridge.inspect",
+                              clock=self.clock)
+
+    def test_registration_requires_verified_identity_and_owner_approval(self):
+        with self.assertRaises(RelayBrokerError):
+            self.broker.register_device(DeviceIdentity("x", False), owner_approved=True)
+        with self.assertRaises(RelayBrokerError):
+            self.broker.register_device(DeviceIdentity("x", True), owner_approved=False)
+
+    def test_enqueue_and_response_correlation(self):
+        req = self.request()
+        self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+        delivered = self.broker.next_request(self.identity, self.lease.lease_id)
+        self.assertEqual(delivered.request_id, req.request_id)
+        self.broker.complete(self.identity, self.lease.lease_id, req.request_id, {"ok": True})
+        self.assertEqual(self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app"), {"ok": True})
+
+    def test_client_and_scope_isolation(self):
+        with self.assertRaises(RelayBrokerError):
+            self.broker.enqueue(self.request(), authenticated_client_id="other-client")
+        self.broker.grant_client("phone-a", "other-client", {"bridge.inspect"}, owner_approved=True)
+        req = self.request("other-client")
+        self.broker.enqueue(req, authenticated_client_id="other-client")
+        with self.assertRaises(RelayBrokerError):
+            self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app")
+
+    def test_queue_is_bounded_and_duplicate_ids_rejected(self):
+        req = self.request()
+        self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+        with self.assertRaises(RelayBrokerError):
+            self.broker.enqueue(self.request(), authenticated_client_id="chatgpt-app")
+        with self.assertRaises(RelayBrokerError):
+            self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+
+    def test_stale_lease_disconnects_and_fails_closed(self):
+        self.clock.now += 11
+        with self.assertRaises(RelayBrokerError):
+            self.broker.next_request(self.identity, self.lease.lease_id)
+        with self.assertRaises(RelayBrokerError):
+            self.broker.next_request(self.identity, self.lease.lease_id)
+
+    def test_unregister_fails_pending_request(self):
+        req = self.request()
+        self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+        self.broker.unregister_device(self.identity, self.lease.lease_id)
+        self.assertEqual(self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app"),
+                         {"ok": False, "error": "device_disconnected"})
+
+    def test_heartbeat_renews_lease(self):
+        self.clock.now += 8
+        renewed = self.broker.heartbeat(self.identity, self.lease.lease_id)
+        self.assertEqual(renewed.expires_at, 1018)
+
+
+if __name__ == "__main__":
+    unittest.main()
