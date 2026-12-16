@@ -139,17 +139,18 @@ class RelayStoreTests(unittest.TestCase):
 
 
 class RelayAsgiTests(unittest.TestCase):
-    def test_admin_and_gateway_tokens_are_required_and_https_is_enforced(self):
+    def test_admin_gateway_and_device_routes_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
             store = RelayQueue(
                 Path(directory) / "relay.sqlite3",
                 signature_verifier=lambda *args: True,
+                clock=lambda: 1000,
             )
             app = RelayAsgiApp(
                 store, admin_token="a" * 32, gateway_token="g" * 32
             )
 
-            async def call(path, *, scheme="https", token=None, payload=None, method="POST"):
+            async def invoke(path, *, method="POST", payload=None, token=None, scheme="https"):
                 body = json.dumps(payload or {}).encode()
                 received = False
                 async def receive():
@@ -161,18 +162,80 @@ class RelayAsgiTests(unittest.TestCase):
                 sent = []
                 headers = [(b"content-type", b"application/json")]
                 if token:
-                    headers.append((b"authorization", f"Bearer {token}".encode()))
+                    headers.append((b"authorization", ("Bearer " + token).encode()))
+                async def send(message):
+                    sent.append(message)
                 await app(
                     {"type": "http", "scheme": scheme, "method": method,
                      "path": path, "headers": headers, "client": ("127.0.0.1", 1234)},
-                    receive, sent.append,
+                    receive, send,
                 )
-                return sent
+                data = json.loads(sent[-1].get("body", b"{}").decode())
+                return sent[0]["status"], data
 
-            # exercise separately below using async send
+            async def run():
+                status, _ = await invoke(
+                    "/v1/admin/devices", payload={"device_id": "device-a", "public_jwk": JWK},
+                    token="a" * 32,
+                )
+                self.assertEqual(status, 201)
+                status, _ = await invoke(
+                    "/v1/admin/clients",
+                    payload={"client_id": "client-a", "scopes": ["bridge.inspect"]},
+                    token="a" * 32,
+                )
+                self.assertEqual(status, 201)
+                status, queued = await invoke(
+                    "/v1/gateway/requests",
+                    payload={"device_id": "device-a", "client_id": "client-a",
+                             "tool": "bridge.inspect", "arguments": {}},
+                    token="g" * 32,
+                )
+                self.assertEqual(status, 202)
+                request = queued["request"]
+                status, polled = await invoke(
+                    "/v1/devices/device-a/poll",
+                    payload={"device_id": "device-a", "issued_at": 1000,
+                             "nonce": "poll-1", "key_alias": "key-v1",
+                             "signature": "dmFsaWQ="},
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(polled["request"]["request_id"], request["request_id"])
+                status, ack = await invoke(
+                    "/v1/devices/device-a/responses",
+                    payload={"protocol": "termux-bridge-response/1",
+                             "device_id": "device-a", "client_id": "client-a",
+                             "request_id": request["request_id"], "issued_at": 1000,
+                             "nonce": "response-1", "status": "completed",
+                             "result": {"ok": True}, "signature": "dmFsaWQ="},
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(ack["accepted"])
+                status, result = await invoke(
+                    "/v1/gateway/requests/" + request["request_id"],
+                    method="GET", token="g" * 32,
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(result["status"], "completed")
+                self.assertEqual(result["result"], {"ok": True})
+
+            import asyncio
+            asyncio.run(run())
+            store.close()
+
+    def test_admin_and_gateway_tokens_are_required_and_https_is_enforced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = RelayQueue(
+                Path(directory) / "relay.sqlite3",
+                signature_verifier=lambda *args: True,
+            )
+            app = RelayAsgiApp(
+                store, admin_token="a" * 32, gateway_token="g" * 32
+            )
             async def run():
                 sent = []
-                async def send(item): sent.append(item)
+                async def send(item):
+                    sent.append(item)
                 async def receive():
                     return {"type": "http.request", "body": b'{"device_id":"d","public_jwk":{}}', "more_body": False}
                 await app(
