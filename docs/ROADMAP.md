@@ -72,8 +72,10 @@
 - [ ] Per-request authentication middleware and request binding.
 - [x] Document device-initiated outbound relay trust boundaries and protocol proposal (`docs/REMOTE-RELAY-PROTOCOL.md`; design only).
 - [x] Bounded relay request-envelope codec with strict schema, tool/scope allowlist, expiry, size/depth limits, duplicate-key rejection, and device binding (no transport).
+- [x] In-memory relay broker prototype: leases, owner-approved scope grants, bounded pending capacity, correlation, client isolation, revocation, and disconnect cleanup (not network-ready).
 - [ ] Implement device-initiated outbound channel.
-- [ ] Implement relay isolation and authorization.
+- [x] Implement in-memory relay isolation and authorization primitives (not production auth).
+- [ ] Integrate verified device identity, request authentication, and owner approval into a real transport.
 - [ ] Remote security, concurrency, and recovery tests.
 
 ## Phase 6 — ChatGPT app integration
