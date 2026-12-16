@@ -26,7 +26,7 @@
 - [x] Owner-controlled local Full Access configuration; Safe mode remains default.
 - [x] Native Termux bounded non-interactive shell executor.
 - [x] Conditional Core/MCP terminal tool registration after local owner grant.
-- [x] Full CI on Python 3.11, 3.12 and 3.13; latest run #210 passed.
+- [x] Full CI on Python 3.11, 3.12 and 3.13; latest Phase 2 run #246 passed.
 - [ ] Validate on the owner's actual Native Termux device.
 - [ ] Capture real Ternux schema fixtures and approve compatibility.
 - [ ] Validate MCP with MCP Inspector.
