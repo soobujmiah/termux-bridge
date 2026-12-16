@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture (Decision C).
 **Release direction:** Build → verify → submit to Plugins Directory → install and test.
-**Status:** Documentation-first. No runtime implementation is claimed.
+**Status:** Phase 1 read-only discovery skeleton is on a feature branch; device and CI validation are pending.
 
 Termux Bridge is a personal AI compute gateway for Android. Its primary purpose is to let ChatGPT, through a supported integration surface, plan and request approved work on the owner's Android device: inspect environments, edit scoped project files, run commands, build and test software, use verified CPU/GPU workloads, and return logs and artifacts.
 
@@ -57,11 +57,11 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plug
 
 ## Current state
 
-This repository contains specifications and decisions only. There is no Bridge daemon, Companion installer, relay, public app, production MCP endpoint, or verified end-to-end ChatGPT-to-phone connection yet. Local MCP client tests, when implemented, validate protocol compatibility—not by themselves the primary ChatGPT product experience.
+The repository contains the specifications plus an initial Phase 1 Python package for read-only Native Termux/Ternux discovery on `feature/phase-1-native-core`. This is not yet a Bridge daemon, remote service, MCP server, installer, relay, public app, or verified end-to-end ChatGPT-to-phone connection. Hardware validation and CI results are pending. Local MCP tests validate protocol compatibility—not by themselves the primary ChatGPT product experience.
 
 ## Development rule
 
-Documentation and owner approval precede implementation. Development proceeds through Native Termux Core, secure device connectivity, provider integration, release readiness, public submission, and owner-account installation/testing. No device mutation, package installation, service restart, guest lifecycle action, or display lifecycle action is authorized by this documentation change.
+Development proceeds through Native Termux Core, secure device connectivity, provider integration, release readiness, public submission, and owner-account installation/testing. Phase 1 discovery is read-only. No package installation, service restart, guest lifecycle action, display lifecycle action, shared-storage access, or reboot is part of this phase.
 
 ## License
 
