@@ -6,7 +6,7 @@ from termux_bridge.oauth import OAuthResourceServer, OAuthTokenError
 class FakeJWT:
     def __init__(self, claims=None, error=None):
         self.claims = claims or {
-            "sub": "account-123", "iss": "https://issuer.example",
+            "sub": "account-123", "iss": "https://issuer.example/",
             "aud": "https://bridge.example", "exp": 2000, "iat": 1000,
             "scope": "bridge.inspect bridge.policy.preview",
         }
@@ -48,7 +48,7 @@ class OAuthResourceServerTests(unittest.TestCase):
         ))
         self.assertEqual(jwt.calls[0][1], "verified-public-key")
         self.assertEqual(jwt.calls[0][2]["audience"], "https://bridge.example")
-        self.assertEqual(jwt.calls[0][2]["issuer"], "https://issuer.example")
+        self.assertEqual(jwt.calls[0][2]["issuer"], "https://issuer.example/")
 
     def test_scope_is_required_and_not_inferred(self):
         verifier, _ = self.make_verifier()
