@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .relay import create_request
+from .crypto import verify_es256_jwk
+from .replay_ledger import _validate_private_path
 
 _ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _SCOPE_TOOLS = {
@@ -33,7 +35,7 @@ class RelayQueue:
         self,
         path: str | Path,
         *,
-        signature_verifier: Callable[[dict[str, str], bytes, bytes], bool],
+        signature_verifier: Callable[[dict[str, str], bytes, bytes], bool] = verify_es256_jwk,
         clock: Callable[[], float] = time.time,
         max_pending_per_device: int = 64,
         max_result_bytes: int = 262144,
@@ -43,10 +45,7 @@ class RelayQueue:
             raise ValueError("relay_database_path_must_be_absolute")
         if max_pending_per_device < 1 or max_result_bytes < 1024:
             raise ValueError("relay_queue_limits_invalid")
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if self.path.is_symlink():
-            raise PermissionError("relay_database_must_not_be_symlink")
-        self.path.parent.chmod(0o700)
+        _validate_private_path(self.path)
         self.signature_verifier = signature_verifier
         self.clock = clock
         self.max_pending_per_device = max_pending_per_device
@@ -273,6 +272,10 @@ class RelayQueue:
             return request.to_dict()
 
     def poll(self, device_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(body, dict) or set(body) != {
+            "device_id", "issued_at", "nonce", "key_alias", "signature"
+        }:
+            raise RelayStoreError("poll_proof_fields_invalid")
         if body.get("device_id") != device_id:
             raise RelayStoreError("wrong_device")
         self.authenticate_device(device_id, body, "TERMUX-BRIDGE-POLL/1")
@@ -323,11 +326,12 @@ class RelayQueue:
             raise RelayStoreError("response_result_too_large")
         with self._lock:
             row = self.db.execute(
-                """SELECT client_id,status FROM relay_requests
+                """SELECT client_id,status,expires_at FROM relay_requests
                    WHERE request_id=? AND device_id=?""",
                 (body["request_id"], device_id),
             ).fetchone()
-            if row is None or row[0] != body["client_id"] or row[1] != "delivered":
+            if (row is None or row[0] != body["client_id"] or row[1] != "delivered"
+                    or row[2] <= int(self.clock())):
                 raise RelayStoreError("response_request_mismatch")
             self.db.execute(
                 """UPDATE relay_requests SET status=?,result=?
