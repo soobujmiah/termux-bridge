@@ -35,11 +35,10 @@ class RemoteClientCliTests(unittest.TestCase):
                     "remote-client", "grant", "--client-id", "chatgpt-app",
                     "--scope", "bridge.inspect", "--scope", "bridge.policy.preview",
                 ])
-        self.assertEqual(code, 0)
-        self.assertEqual(set(json.loads(output.getvalue())["scopes"]), {
-            "bridge.inspect", "bridge.policy.preview"
-        })
-        with patch.dict("os.environ", {"PREFIX": prefix}):
+            self.assertEqual(code, 0)
+            self.assertEqual(set(json.loads(output.getvalue())["scopes"]), {
+                "bridge.inspect", "bridge.policy.preview"
+            })
             from termux_bridge.grants import DurableClientGrantStore
             with DurableClientGrantStore() as store:
                 self.assertTrue(store.allows("chatgpt-app", "bridge.inspect"))
