@@ -1,7 +1,6 @@
 """Durable device-side replay ledger for future authenticated relay requests."""
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import sqlite3
@@ -46,10 +45,16 @@ def default_replay_ledger_path() -> Path:
 
 
 def _validate_private_path(path: Path) -> None:
+    if not path.is_absolute() or ".." in path.parts:
+        raise ValueError("replay_ledger_path_must_be_absolute_and_canonical")
     parent = path.parent
     parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for component in reversed((parent, *parent.parents)):
+        info = component.lstat()
+        if stat.S_ISLNK(info.st_mode):
+            raise PermissionError("replay_ledger_path_contains_symlink")
     info = parent.lstat()
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISDIR(info.st_mode):
+    if not stat.S_ISDIR(info.st_mode):
         raise PermissionError("replay_ledger_directory_must_be_real")
     if hasattr(os, "getuid") and info.st_uid != os.getuid():
         raise PermissionError("replay_ledger_directory_owner_mismatch")
