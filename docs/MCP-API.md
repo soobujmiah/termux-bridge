@@ -1,49 +1,60 @@
-# MCP Interface and Tool Contract
+# MCP Interface and Provider Adapter Contract
 
-**Status:** Proposed API. Tool names and schemas are not implemented and must not be treated as available.
+**Status:** Proposed API. Tool names/schemas are not implemented and must not be treated as available.
 
-## Transport
+## Design rule
 
-- Local: MCP over stdio.
-- Remote: provider-supported MCP transport through an authenticated relay. Verify transport support per provider/client.
-- Do not open a TCP listener unless a user explicitly enables a separately secured mode.
+MCP is the primary interoperability boundary, not the whole product. The device Core owns capabilities, policy, jobs, and audit. Provider adapters expose those capabilities in the form supported by each AI surface. ChatGPT is the primary product target; other MCP clients are secondary interoperability targets.
 
-## Protocol rules
+## Transport profiles
 
-Validate every request against versioned JSON schema. Return bounded structured results. Distinguish denied, approval_required, unsupported, unavailable, invalid_argument, timeout, and execution_failed. Tool descriptions must disclose side effects and approval requirements. Never return secrets or unrestricted environment variables.
+- **Local stdio:** Core protocol development, diagnostics, and compatible local-client testing. Not sufficient to prove the ChatGPT-first product experience.
+- **Remote MCP:** authenticated HTTP MCP endpoint where the provider supports it.
+- **Secure tunnel:** supported tunnel for private/local servers where the provider offers it.
+- **Relay channel:** optional device-initiated outbound session for phone reachability; separate from MCP transport and independently authenticated.
 
-## Proposed initial tools
+Never expose a raw device shell or unauthenticated listener.
+
+## Proposed tool groups
 
 | Tool | Purpose | Default risk |
 |---|---|---|
-| bridge_status | Version, mode, health, pairing state | Read |
-| bridge_capabilities | Available environments and capabilities | Read |
-| environment_list | List detected environments | Read |
-| environment_inspect | Inspect one environment | Read |
-| terminal_run | Command in explicit environment | Approval |
-| filesystem_read | Read within approved roots | Scoped read |
-| filesystem_write | Write within approved roots | Approval |
-| filesystem_list | List approved directory | Scoped read |
+| bridge_status | Version, mode, pairing and health | Read |
+| bridge_capabilities | Evidence-backed capability list | Read |
+| environment_list | Detected environments | Read |
+| environment_inspect | Inspect named environment | Read |
+| workspace_list | List configured workspace roots | Read |
+| filesystem_read | Read inside approved roots | Scoped read |
+| filesystem_write | Write inside approved roots | Approval |
+| terminal_run | Run argv in explicit environment | Approval |
 | job_get | Inspect Bridge-owned job | Read |
 | job_cancel | Cancel Bridge-owned job | Mutating |
-| dependency_plan | Prepare environment-specific install plan | Read |
+| dependency_plan | Prepare install plan | Read |
 | dependency_install | Apply approved plan | High risk |
+| artifact_get | Retrieve Bridge-produced artifact | Scoped read |
 | audit_recent | Read redacted audit events | Read |
 
-Names are provisional. Initial implementation should expose only a small read-only subset.
+Expose only a small read-only subset first. Names are provisional.
 
-## Command request
+## Command contract
 
-Fields: environment (native or named guest), argv (non-empty string array), optional cwd within approved root, bounded timeout_seconds, bounded output_limit_bytes, and short request_reason.
+A command request includes explicit environment, non-empty argv array, optional cwd inside an approved workspace, bounded timeout, bounded output limit, and a short purpose. Shell mode, if ever added, is a separate high-risk capability.
 
-Shell execution, if ever supported, must be a separate privileged capability, never the default.
+## Job and artifact model
 
-## Job model
+Jobs: queued, awaiting_approval, running, succeeded, failed, cancelled, timed_out. Each job has opaque ID, owner client, environment, timestamps, exit status, bounded output, and artifact references. Clients may inspect/cancel only their own jobs unless owner policy explicitly grants administration.
 
-States: queued, running, succeeded, failed, cancelled, timed_out.
+Artifacts must be created inside Bridge-managed output roots, have size/type limits, and be retrievable through supported client surfaces. Never return guessed local file paths as downloadable links.
 
-Each job has opaque ID, owner client, environment, timestamps, exit code if available, and bounded output. A client may inspect or cancel only jobs it owns unless the local owner explicitly grants administration.
+## Provider adapter requirements
 
-## Versioning
+- Preserve caller identity and request correlation.
+- Map provider confirmation UX to Bridge approvals without weakening device policy.
+- Expose accurate side-effect descriptions and risk levels.
+- Handle streaming, timeouts, cancellation, and large outputs within provider limits.
+- Never cache or broaden device permissions in provider-specific code.
+- Keep API-agent integration clearly separate from ordinary ChatGPT app integration.
 
-Every response includes Bridge API version. Breaking changes require a major version increment. Unknown major versions fail closed. Publish and test schemas with each release.
+## Errors and versioning
+
+Return structured statuses: denied, approval_required, unsupported, unavailable, invalid_argument, timeout, execution_failed, quota_exceeded, and stale_capability. Every response includes API version. Unknown major versions fail closed.
