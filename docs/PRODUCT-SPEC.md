@@ -74,8 +74,8 @@ Ternux exclusively manages guests, desktops, displays, GPU configuration, and ma
 ## 6. Capability families
 
 1. Status and capability discovery.
-2. Scoped filesystem operations.
-3. Structured terminal/process execution.
+2. Native Termux userland filesystem access under the selected permission profile.
+3. Native shell command execution with bounded output and time.
 4. Git and software development workflows.
 5. Dependency planning and approved installation.
 6. Build/test job management and artifact retrieval.
@@ -90,7 +90,7 @@ The advertised capability set must be generated from runtime detection and teste
 
 - **Safe:** read-only discovery and approved file reads.
 - **Auto:** narrowly scoped user-authored allow rules only.
-- **Full Access:** broader operations only within selected workspaces and declared capabilities; never root or unrestricted Android access.
+- **Full Access:** after a local owner-only grant, the Native Termux shell receives the same user-level permissions as the Termux app across its accessible userland. It is not root and does not bypass Android's app sandbox. This is a broad grant, not per-command approval; do not expose it to untrusted remote clients.
 - **Emergency Lock:** reject new mutations and remote execution; allow minimal status/recovery.
 
 Every call is checked by device-side policy regardless of mode, client, or relay authentication.
@@ -101,8 +101,8 @@ Every call is checked by device-side policy regardless of mode, client, or relay
 - FR-02: MCP server transport for compatible clients; local stdio is a development/test transport, not the product's sole goal.
 - FR-03: ChatGPT Apps SDK/MCP adapter and documented setup for supported ChatGPT surfaces.
 - FR-04: read-only Native Termux and Ternux capability discovery.
-- FR-05: explicit environment targeting and argv-based execution.
-- FR-06: scoped filesystem access; deny shared storage/SD by default.
+- FR-05: explicit environment targeting; structured argv execution and an owner-enabled Native Termux shell mode.
+- FR-06: Safe mode uses workspace-scoped filesystem access; Native Full Access follows the Termux app UID's accessible userland while retaining Android sandbox boundaries.
 - FR-07: Bridge-owned jobs, bounded output, timeout, cancellation, and artifact handoff.
 - FR-08: plan/approval/verification for package installation and other high-impact actions.
 - FR-09: audit events with secret redaction.
@@ -126,4 +126,4 @@ Fail closed on unknown schemas; use structured arguments; enforce path confineme
 
 **Interim acceptance:** an API-powered OpenAI agent may demonstrate the same device workflow, but must be reported separately and must not be described as direct ChatGPT app integration.
 
-No phase is complete until evidence is recorded. Implementation begins only after the owner approves the revised specification, threat model, and initial scope.
+No phase is complete until evidence is recorded. Native Full Access is opt-in and is never enabled by a remote tool call.
