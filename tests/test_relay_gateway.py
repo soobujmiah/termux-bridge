@@ -87,7 +87,7 @@ class RelayStoreTests(unittest.TestCase):
             self.store.poll("other-device", self.proof(purpose="poll", device="other-device"))
 
     def test_gateway_cannot_enqueue_without_server_side_scope(self):
-        with self.assertRaisesRegex(RelayStoreError, "scope_not_granted"):
+        with self.assertRaisesRegex(RelayStoreError, "scope_or_device_not_granted"):
             self.store.enqueue(
                 device_id=DEVICE_ID, client_id="client-b",
                 tool="bridge.inspect", arguments={},
@@ -100,7 +100,7 @@ class RelayStoreTests(unittest.TestCase):
         )
         self.assertTrue(self.store.revoke_client("client-a"))
         self.assertEqual(self.store.get_request(envelope["request_id"])["status"], "rejected")
-        with self.assertRaisesRegex(RelayStoreError, "scope_not_granted"):
+        with self.assertRaisesRegex(RelayStoreError, "scope_or_device_not_granted"):
             self.store.enqueue(
                 device_id=DEVICE_ID, client_id="client-a",
                 tool="bridge.inspect", arguments={},
