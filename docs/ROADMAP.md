@@ -45,8 +45,8 @@
 - [ ] Scoped filesystem operations.
 - [ ] Job lifecycle, timeout, ownership, cancellation.
 - [ ] Artifact collection and controlled retrieval.
-- [ ] Audit store and secret redaction.
-- [ ] Streaming, memory-bounded subprocess output collection before any remote execution exposure.
+- [x] Structured audit event model and common secret-redaction helpers (not yet persisted or tamper-evident).
+- [x] Streaming, memory-bounded stdout/stderr collection for fixed discovery probes.\n- [ ] Process-group ownership, descendant cleanup, and resource quotas before general execution.
 
 ## Phase 4 — Ternux and workload adapters
 
