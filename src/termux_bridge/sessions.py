@@ -103,9 +103,7 @@ class NativeSessionManager:
     def _remove_dead_locked(self) -> None:
         now = time.monotonic()
         for sid, session in list(self._sessions.items()):
-            if session.process.poll() is not None:
-                self._dispose_locked(sid, terminate=False)
-            elif now - session.last_activity > self.idle_timeout_seconds:
+            if now - session.last_activity > self.idle_timeout_seconds:
                 self._dispose_locked(sid, terminate=True)
 
     def _dispose_locked(self, sid: str, *, terminate: bool) -> None:
@@ -179,7 +177,7 @@ class NativeSessionManager:
         with self._lock:
             self._remove_dead_locked()
             session = self._sessions.get(session_id)
-            if session is None:
+            if session is None or session.process.poll() is not None:
                 raise KeyError("session_not_found")
             try:
                 view = memoryview(payload)
@@ -270,8 +268,8 @@ class NativeSessionManager:
             self._remove_dead_locked()
             return [
                 SessionResult(
-                    s.session_id, "running", s.cwd, s.shell,
-                    s.process.pid, s.process.poll()
+                    s.session_id, "running" if s.process.poll() is None else "exited",
+                    s.cwd, s.shell, s.process.pid, s.process.poll()
                 )
                 for s in self._sessions.values()
             ]
