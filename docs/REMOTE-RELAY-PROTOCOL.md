@@ -1,6 +1,6 @@
 # Remote relay protocol design
 
-**Status:** Bounded request-envelope codec and validation implemented locally. No network listener, relay client, broker, or hosted endpoint is implemented.
+**Status:** Bounded request-envelope codec and in-memory broker prototype implemented locally. No network listener, relay client, or hosted endpoint is implemented.
 
 ## Objective
 
@@ -88,3 +88,8 @@ No public inbound Android listener, no arbitrary remote shell, no SD/shared-stor
 - Device key generation and protected storage implementation on supported Android/Termux versions.
 - Whether end-to-end payload encryption beyond TLS is required for the selected hosting trust model.
 - OpenAI app submission requirements and the exact currently supported MCP protocol version.
+
+
+## Broker prototype
+
+The `termux_bridge.relay_broker` module adds an in-memory broker primitive: verified-device identity context, owner-approved registration and client scope grants, expiring leases and heartbeat renewal, bounded per-device pending capacity, client/device isolation, request correlation, response ownership checks, revocation, and disconnect/expiry cleanup. It includes no network listener and does not perform cryptographic proof verification itself. The gateway must construct trusted identity context only after verifying device proof-of-possession; the owner-approval flag must be sourced from a trusted local confirmation flow. See [Relay broker implementation status](RELAY-BROKER.md). All state is process-local; multi-worker deployment, persistence, transport authentication, and durable replay protection remain unimplemented.
