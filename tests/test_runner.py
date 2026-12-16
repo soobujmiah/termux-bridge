@@ -12,11 +12,11 @@ class RunnerTests(unittest.TestCase):
     def test_uses_no_shell_and_bounded_timeout(self):
         with patch("termux_bridge.runner.subprocess.run") as run:
             run.return_value.returncode = 0
-            run.return_value.stdout = "ok"
+            run.return_value.stdout = "abcdef"
             run.return_value.stderr = ""
             result = ReadOnlyCommandRunner(timeout_seconds=1, output_limit_bytes=4).run(("echo", "ok"))
         self.assertEqual(result.status, "ok")
-        self.assertEqual(result.stdout, "ok")
+        self.assertEqual(result.stdout, "abcd")
         kwargs = run.call_args.kwargs
         self.assertFalse(kwargs["shell"])
         self.assertEqual(kwargs["timeout"], 1)
