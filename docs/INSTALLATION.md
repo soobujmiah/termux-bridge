@@ -17,7 +17,8 @@
 5. Obtain explicit owner approval.
 6. Install Bridge Core in Native Termux from a verifiable release.
 7. Run self-test and local MCP protocol checks.
-8. Configure provider adapter/remote connectivity only after the ChatGPT integration feasibility gate is passed and user chooses the supported route.
+8. Keep the local configuration in Safe mode by default. If the owner deliberately wants full Native Termux shell access, run `termux-bridge enable-native-full-access` locally and type the confirmation phrase. Revoke it with `termux-bridge disable-native-full-access`.
+9. Configure provider adapter/remote connectivity only after the ChatGPT integration feasibility gate is passed and user chooses the supported route.
 9. Pair device and client explicitly; begin in Safe mode.
 
 ## ChatGPT onboarding constraint
@@ -26,6 +27,6 @@ Do not instruct a user to connect a custom MCP server from the ChatGPT Android a
 
 ## Safety and recovery
 
-No reboot, Termux restart, service restart, guest start/stop, display restart, shared-storage permission grant, SSH enablement, or public port exposure without explicit approval. Installer must support dry-run, idempotency, checksums/signature verification, backup, rollback, and uninstall. Never overwrite user configuration without consent.
+Enabling Full Access is a broad local owner grant: shell commands can modify or delete any data available to the Termux app UID, install packages, and change user-level processes. Do not expose it to untrusted clients. It does not grant root or bypass Android's sandbox. No public listener is enabled. Shared storage is not scanned implicitly; if Termux already has storage permission, arbitrary shell commands may reach it, so only access it when the owner explicitly requests it. Installer must support dry-run, idempotency, checksums/signature verification, backup, rollback, and uninstall. Never overwrite user configuration without consent.
 
 Uninstall removes only Bridge-owned files/state and preserves Ternux, guests, workspaces, and unrelated packages.
