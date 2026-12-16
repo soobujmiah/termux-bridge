@@ -16,6 +16,9 @@ MAX_PENDING_PER_DEVICE = 32
 MAX_COMPLETED_RESPONSES = 128
 MAX_RESPONSE_BYTES = 1_048_576
 MAX_SEEN_REQUEST_IDS = 10_000
+MAX_REGISTERED_DEVICES = 128
+MAX_PENDING_TOTAL = 2_048
+MAX_CLIENTS_PER_DEVICE = 64
 _ALLOWED_SCOPES = frozenset({"bridge.inspect", "bridge.policy.preview"})
 
 
@@ -60,13 +63,21 @@ class RelayBroker:
 
     def __init__(self, *, clock: Callable[[], float] = time.time,
                  max_pending_per_device: int = MAX_PENDING_PER_DEVICE,
+                 max_registered_devices: int = MAX_REGISTERED_DEVICES,
+                 max_pending_total: int = MAX_PENDING_TOTAL,
                  lease_seconds: int = DEFAULT_LEASE_SECONDS):
         if not 1 <= max_pending_per_device <= 1024:
             raise ValueError("invalid_queue_capacity")
+        if not 1 <= max_registered_devices <= MAX_REGISTERED_DEVICES:
+            raise ValueError("invalid_device_capacity")
+        if not 1 <= max_pending_total <= MAX_PENDING_TOTAL:
+            raise ValueError("invalid_total_queue_capacity")
         if not 1 <= lease_seconds <= MAX_LEASE_SECONDS:
             raise ValueError("invalid_lease_duration")
         self._clock = clock
         self._max_pending = max_pending_per_device
+        self._max_devices = max_registered_devices
+        self._max_pending_total = max_pending_total
         self._lease_seconds = lease_seconds
         self._lock = threading.RLock()
         self._devices: dict[str, _DeviceState] = {}
@@ -81,6 +92,8 @@ class RelayBroker:
             raise RelayBrokerError("owner_approval_required")
         device_id = identity.device_id
         with self._lock:
+            if device_id not in self._devices and len(self._devices) >= self._max_devices:
+                raise RelayBrokerError("device_capacity_exceeded")
             self._drop_device_locked(device_id, "device_reregistered")
             lease = DeviceLease(device_id, secrets.token_urlsafe(24),
                                 int(self._clock()) + self._lease_seconds)
@@ -106,6 +119,8 @@ class RelayBroker:
             raise RelayBrokerError("unsupported_scope")
         with self._lock:
             state = self._active_state_locked(DeviceIdentity(device_id, True))
+            if client_id not in state.authorized_clients and len(state.authorized_clients) >= MAX_CLIENTS_PER_DEVICE:
+                raise RelayBrokerError("client_capacity_exceeded")
             state.authorized_clients[client_id] = frozenset(scopes)
 
     def revoke_client(self, device_id: str, client_id: str) -> None:
@@ -158,6 +173,8 @@ class RelayBroker:
                 raise RelayBrokerError("duplicate_request_id")
             if len(self._seen_request_ids) >= MAX_SEEN_REQUEST_IDS:
                 raise RelayBrokerError("request_replay_cache_full")
+            if len(self._pending) >= self._max_pending_total:
+                raise RelayBrokerError("global_queue_full")
             pending_for_device = sum(
                 item.request.device_id == validated_request.device_id for item in self._pending.values()
             )
