@@ -24,6 +24,6 @@ No remote listener, relay transport, filesystem read/write tools, general shell,
 
 ## Validation evidence
 
-GitHub Actions run 161 completed successfully on Ubuntu for Python 3.11, 3.12, and 3.13. Each matrix job passed `python -m compileall -q src tests` and all 78 tests from `python -m unittest discover -s tests -v`. This is full repository CI validation, not a local Android device test.
+GitHub Actions run 169 completed successfully on Ubuntu for Python 3.11, 3.12, and 3.13. Each matrix job passed `python -m compileall -q src tests` and discovered 79 tests (78 passed; one optional-SDK test skipped because the SDK is installed only in the dedicated integration job). The dedicated MCP job installed `mcp==1.30.0` and passed a real subprocess stdio client/server test: initialize, list tools, and call the policy preview. This is CI validation, not a local Android device test.
 
-A separate integration test against the pinned SDK/MCP Inspector and actual Native Termux device validation remain required.
+MCP Inspector validation and actual Native Termux device validation remain required.
