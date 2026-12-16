@@ -23,9 +23,13 @@ class RelayProtocolError(ValueError):
 def _validate_json_value(value: Any, *, depth: int = 0) -> None:
     if depth > 16:
         raise RelayProtocolError("arguments_too_deep")
-    if value is None or isinstance(value, (str, bool, int)):
+    if value is None or isinstance(value, (str, bool)):
         if isinstance(value, str) and len(value) > 65536:
             raise RelayProtocolError("argument_string_too_large")
+        return
+    if isinstance(value, int):
+        if value.bit_length() > 63:
+            raise RelayProtocolError("argument_integer_out_of_range")
         return
     if isinstance(value, float):
         # Reject NaN and infinities; they are not interoperable JSON numbers.
@@ -121,8 +125,23 @@ def decode_request(payload: bytes, *, expected_device_id: str,
                    max_clock_skew_seconds: int = 30) -> RelayRequest:
     if not isinstance(payload, bytes) or len(payload) > max_bytes:
         raise RelayProtocolError("frame_too_large_or_invalid")
+    def reject_duplicate_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise RelayProtocolError("duplicate_json_key")
+            result[key] = value
+        return result
+
+    def reject_constant(_value):
+        raise RelayProtocolError("non_finite_number")
+
     try:
-        data = json.loads(payload.decode("utf-8"))
+        data = json.loads(
+            payload.decode("utf-8"),
+            object_pairs_hook=reject_duplicate_keys,
+            parse_constant=reject_constant,
+        )
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RelayProtocolError("invalid_json") from exc
     if not isinstance(data, dict):
