@@ -46,6 +46,31 @@ def create_server(*, core: BridgeCore | None = None,
                 "executed": False,
             }
 
+    if any(tool["name"] == "bridge.terminal.execute" for tool in bridge.list_tools()):
+        @server.tool()
+        def bridge_terminal_execute(
+            command: str,
+            environment: str = "native",
+            cwd: str | None = None,
+            timeout_seconds: float = 30.0,
+        ) -> dict[str, Any]:
+            """Run a bounded shell command under the owner's local full-terminal grant."""
+            arguments: dict[str, Any] = {
+                "command": command,
+                "environment": environment,
+                "timeout_seconds": timeout_seconds,
+            }
+            if cwd is not None:
+                arguments["cwd"] = cwd
+            try:
+                return bridge.call_tool("bridge.terminal.execute", arguments)
+            except CoreError as exc:
+                return {
+                    "ok": False,
+                    "error": {"code": exc.code, "message": exc.message},
+                    "executed": False,
+                }
+
     return server
 
 
