@@ -21,7 +21,7 @@ GitHub Actions run 169 ([push run](https://github.com/soobujmiah/termux-bridge/a
 
 ### Tier 1 — Core correctness
 
-Read-only discovery and policy tests, plus a real stdio client/server exchange against the pinned MCP SDK, pass in CI. Remaining Tier 1 work includes MCP Inspector interoperability, actual Native Termux validation, and real Ternux schema fixtures. Scoped execution and artifact handling are not implemented yet.
+Read-only discovery and policy tests, plus a real stdio client/server exchange against the pinned MCP SDK, pass in CI. Remaining Tier 1 work includes MCP Inspector interoperability, actual Native Termux validation, and real Ternux schema fixtures. The owner-enabled non-interactive terminal path is implemented, but persistent PTY sessions, long-running jobs, and artifact handling are not.
 
 ### Tier 2 — End-to-end device execution
 
@@ -51,7 +51,7 @@ An OpenAI API-powered agent may prove MCP-to-device execution. Report API model,
 
 ## Negative tests
 
-No access outside approved workspace roots; no shared-storage/SD listing by default; no execution after Emergency Lock; no install without approval; no lifecycle mutation without approval; no unrelated process cancellation; no cross-environment package manager; no expired/replayed/revoked remote credential; unknown Ternux schema rejected; quotas enforced.
+No access outside approved workspace roots in Safe mode; no implicit shared-storage/SD listing even when Termux has permission; no execution after Emergency Lock; no install without approval; no lifecycle mutation without approval; no unrelated process cancellation; no cross-environment package manager; no expired/replayed/revoked remote credential; unknown Ternux schema rejected; quotas enforced.
 
 ## Evidence discipline
 
