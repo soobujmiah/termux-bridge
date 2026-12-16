@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -176,12 +177,16 @@ class DevicePollingAgentTests(unittest.TestCase):
                 signature_verifier=lambda jwk, message, signature: signature == b"test-signature",
                 clock=lambda: 1000,
             )
-            store.register_device("device-a", {
+            public_jwk = {
                 "kty": "EC", "crv": "P-256",
                 "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
                 "y": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
                 "alg": "ES256", "use": "sig",
-            })
+            }
+            device_id = hashlib.sha256(
+                json.dumps(public_jwk, sort_keys=True, separators=(",", ":")).encode()
+            ).hexdigest()
+            store.register_device(device_id, public_jwk)
             store.grant_client("client-a", ["bridge.inspect"])
             envelope = store.enqueue(
                 device_id="device-a", client_id="client-a",
@@ -192,7 +197,7 @@ class DevicePollingAgentTests(unittest.TestCase):
             grants.grant("client-a", ["bridge.inspect"])
             core = FakeCore()
             agent = DevicePollingAgent(
-                device_id="device-a", core=core, keystore=FakeKeyStore(),
+                device_id=device_id, core=core, keystore=FakeKeyStore(),
                 grants=grants, replay_ledger=ledger,
                 transport=StoreTransport(store), clock=lambda: 1000,
             )
