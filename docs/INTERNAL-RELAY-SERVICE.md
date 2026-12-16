@@ -68,7 +68,7 @@ This project supplies the OAuth resource-server verifier, not the external autho
 Install the optional server dependencies:
 
 ```sh
-python -m pip install 'termux-bridge[relay-server]'
+python -m pip install 'termux-bridge[mcp,oauth,relay-server]'
 ```
 
 Configure these environment variables through the hosting platform's secret manager:
