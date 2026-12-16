@@ -36,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     device_parser.add_argument("--server-url", required=True)
     device_parser.add_argument("--poll-interval", type=float, default=15.0)
     subparsers.add_parser("serve-mcp", help="run the optional local MCP stdio server")
+    subparsers.add_parser("serve-relay", help="run the HTTPS relay API service")
     subparsers.add_parser(
         "enable-native-full-access",
         help="locally grant the connected AI client full Termux userland terminal access",
@@ -266,4 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve-mcp":
         from .mcp_server import main as serve_mcp
         return serve_mcp()
+    if args.command == "serve-relay":
+        from .relay_asgi import main as serve_relay
+        return serve_relay()
     return 2
