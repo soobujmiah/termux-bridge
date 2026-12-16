@@ -64,7 +64,9 @@
 ## Phase 5 — Secure remote connectivity
 
 - [x] Initial in-memory credential, scope, expiry, revocation, and bounded nonce replay primitives.
+- [x] Request authentication primitive with body-bound HMAC proof and replay checks.
 - [x] Owner-issued, short-lived, single-use pairing-code primitive (not a pairing UX or remote endpoint).
+- [x] HMAC request binding, scope checks, bounded clock skew/body size, and nonce replay verification (in-memory credentials only).
 - [ ] Owner-approved pairing UX and secure credential persistence.
 - [ ] Per-request authentication middleware and request binding.
 - [x] Document device-initiated outbound relay trust boundaries and protocol proposal (`docs/REMOTE-RELAY-PROTOCOL.md`; design only).
