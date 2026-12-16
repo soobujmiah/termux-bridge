@@ -40,7 +40,7 @@ class OAuthResourceServer:
             raise ValueError("oauth_algorithms_not_allowed")
         if leeway_seconds < 0 or leeway_seconds > 120:
             raise ValueError("oauth_clock_leeway_invalid")
-        self.issuer = issuer.rstrip("/")
+        self.issuer = issuer
         self.audience = audience
         self.jwks_uri = jwks_uri
         self.algorithms = algorithms
