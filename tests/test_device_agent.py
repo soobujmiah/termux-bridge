@@ -153,6 +153,59 @@ class DevicePollingAgentTests(unittest.TestCase):
                 grants.close()
                 ledger.close()
 
+
+    def test_device_agent_integrates_with_durable_relay_store(self):
+        from termux_bridge.relay_store import RelayQueue
+
+        class StoreTransport:
+            def __init__(self, store):
+                self.store = store
+            def post_json(self, path, payload):
+                if path.endswith("/poll"):
+                    device_id = path.split("/")[-2]
+                    return self.store.poll(device_id, payload)
+                if path.endswith("/responses"):
+                    device_id = path.split("/")[-2]
+                    return self.store.accept_response(device_id, payload)
+                raise AssertionError("unexpected relay path")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = RelayQueue(
+                root / "relay.sqlite3",
+                signature_verifier=lambda jwk, message, signature: signature == b"test-signature",
+                clock=lambda: 1000,
+            )
+            store.register_device("device-a", {
+                "kty": "EC", "crv": "P-256",
+                "x": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "y": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "alg": "ES256", "use": "sig",
+            })
+            store.grant_client("client-a", ["bridge.inspect"])
+            envelope = store.enqueue(
+                device_id="device-a", client_id="client-a",
+                tool="bridge.inspect", arguments={},
+            )
+            grants = DurableClientGrantStore(root / "device.sqlite3", clock=lambda: 1000)
+            ledger = DurableReplayLedger(root / "device.sqlite3", clock=lambda: 1000)
+            grants.grant("client-a", ["bridge.inspect"])
+            core = FakeCore()
+            agent = DevicePollingAgent(
+                device_id="device-a", core=core, keystore=FakeKeyStore(),
+                grants=grants, replay_ledger=ledger,
+                transport=StoreTransport(store), clock=lambda: 1000,
+            )
+            try:
+                result = agent.poll_once()
+                self.assertEqual(result.status, "completed")
+                self.assertEqual(store.get_request(envelope["request_id"])["status"], "completed")
+                self.assertEqual(len(core.calls), 1)
+            finally:
+                grants.close()
+                ledger.close()
+                store.close()
+
     def test_https_transport_rejects_plain_http_and_redirects(self):
         with self.assertRaisesRegex(ValueError, "must_be_https"):
             HttpsRelayTransport("http://example.invalid")
