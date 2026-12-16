@@ -199,6 +199,7 @@ class RelayBroker:
             ).encode("utf-8")
             if len(encoded_response) > MAX_RESPONSE_BYTES:
                 raise RelayBrokerError("response_too_large")
+            response_copy = json.loads(encoded_response.decode("utf-8"))
         except (RelayProtocolError, TypeError, ValueError) as exc:
             if isinstance(exc, RelayBrokerError):
                 raise
@@ -215,7 +216,7 @@ class RelayBroker:
                                             {"ok": False, "error": "request_expired"})
                 raise RelayBrokerError("request_expired")
             self._pending.pop(request_id, None)
-            self._store_response_locked(request_id, pending.request.client_id, response)
+            self._store_response_locked(request_id, pending.request.client_id, response_copy)
 
     def take_response(self, request_id: str, *, authenticated_client_id: str) -> dict[str, Any] | None:
         with self._lock:
