@@ -1,7 +1,10 @@
+import tempfile
 import unittest
 
 from termux_bridge.core import BridgeCore
 from termux_bridge.mcp_server import create_server
+from termux_bridge.native_terminal import NativeTerminalExecutor
+from termux_bridge.policy import PermissionMode, PolicyContext
 
 
 class FakeServer:
@@ -17,7 +20,7 @@ class FakeServer:
 
 
 class McpAdapterTests(unittest.TestCase):
-    def test_adapter_exposes_only_read_only_core_tools(self):
+    def test_adapter_exposes_only_read_only_core_tools_by_default(self):
         server = create_server(server_factory=FakeServer)
         self.assertEqual(server.name, "Termux Bridge")
         self.assertEqual(set(server.tools), {"bridge_inspect", "bridge_policy_preview"})
@@ -34,6 +37,28 @@ class McpAdapterTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"]["code"], "unsupported_operation")
         self.assertFalse(result["executed"])
+
+    def test_terminal_tool_is_registered_only_with_local_owner_grant(self):
+        context = PolicyContext(
+            mode=PermissionMode.FULL_ACCESS,
+            allowed_environments=("native",),
+            native_full_access_enabled=True,
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            core = BridgeCore(
+                policy_context=context,
+                terminal_executor=NativeTerminalExecutor(enabled=True, default_cwd=directory),
+            )
+            server = create_server(core=core, server_factory=FakeServer)
+            self.assertIn("bridge_terminal_execute", server.tools)
+            result = server.tools["bridge_terminal_execute"](
+                command="printf 'mcp-terminal-ok'",
+                environment="native",
+                cwd=directory,
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["data"]["stdout"], "mcp-terminal-ok")
+        self.assertTrue(result["data"]["executed"])
 
 
 if __name__ == "__main__":
