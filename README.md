@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture (Decision C).
 **Release direction:** Build → verify → submit to Plugins Directory → install and test.
-**Status:** Phase 1 Core now includes an opt-in Native Termux full-terminal foundation, local MCP stdio adapter, in-memory authentication primitives, and bounded relay prototypes. Full CI passes on Python 3.11–3.13, including an end-to-end MCP SDK test for the locally enabled terminal; MCP Inspector and real-device validation remain pending.
+**Status:** Native Termux non-interactive and persistent PTY terminal foundations are implemented, alongside a local Android Keystore device-identity adapter. GitHub Actions runs #265 and #266 passed 121 unit tests on Python 3.11–3.13 and three real MCP SDK stdio integration tests. Actual Android/Termux validation and secure remote connectivity remain pending.
 
 Termux Bridge is a personal AI compute gateway for Android. Its primary purpose is to let ChatGPT, through a supported integration surface, plan and request approved work on the owner's Android device: inspect environments, use the owner's locally enabled Native Termux terminal, work across Termux-accessible userland files, build and test software, use verified CPU/GPU workloads, and return logs and artifacts.
 
@@ -34,7 +34,7 @@ Private custom MCP connections are currently documented as web-only for eligible
 
 Therefore our intended path is to complete development and security checks, submit the ChatGPT app/plugin for review, and after approval install it from the Plugins Directory and test it on the owner's account. We will test ChatGPT web and Android Go independently. Mobile compatibility is not guaranteed until the published app actually works there.
 
-See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plugin release plan](docs/PLUGIN-DISTRIBUTION.md).
+See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md), [Plugin release plan](docs/PLUGIN-DISTRIBUTION.md), and [remote connectivity plan](docs/REMOTE-CONNECTIVITY-IMPLEMENTATION-PLAN.md).
 
 ## Documentation
 
@@ -48,6 +48,9 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plug
 - [Remote relay protocol and envelope codec](docs/REMOTE-RELAY-PROTOCOL.md)
 - [Relay broker prototype and limitations](docs/RELAY-BROKER.md)
 - [Native Termux full terminal access](docs/NATIVE-FULL-TERMINAL.md)
+- [Persistent terminal sessions](docs/PERSISTENT-TERMINAL-SESSIONS.md)
+- [Android Keystore device identity](docs/DEVICE-IDENTITY.md)
+- [Remote connectivity implementation plan](docs/REMOTE-CONNECTIVITY-IMPLEMENTATION-PLAN.md)
 - [Safe execution policy engine](docs/POLICY-ENGINE.md)
 - [Audit and bounded execution](docs/AUDIT-AND-BOUNDED-EXECUTION.md)
 - [Provider-neutral Core API](docs/CORE-API.md)
@@ -62,11 +65,20 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plug
 - [ADR 0001: boundaries and trust](docs/adr/0001-boundaries-and-trust.md)
 - [ADR 0002: ChatGPT-first universal architecture](docs/adr/0002-chatgpt-first-universal-architecture.md)
 - [ADR 0003: plugin release and owner testing](docs/adr/0003-plugin-release-and-owner-testing.md)
+- [ADR 0004: device-initiated remote transport](docs/adr/0004-device-initiated-remote-transport.md)
 - [Contributing](CONTRIBUTING.md)
 
 ## Current state
 
-The feature branch now also includes an owner-enabled Native Termux terminal foundation: fail-closed local permission configuration, broad Termux-userland filesystem policy, bounded non-interactive shell execution, Core API integration, and conditional MCP tool registration. The local owner must explicitly enable Full Access on-device; it is not enabled by default. The terminal is not yet connected to a hosted ChatGPT endpoint, and real Android/Termux validation remains pending. GitHub Actions PR run 223 passed 102 discovered tests on Python 3.11, 3.12, and 3.13 (two optional-SDK integration tests skipped in each base matrix job; 100 passed per interpreter). The dedicated MCP SDK job passed both stdio integration tests, including enabling the terminal through the private local config and executing a real shell command. The HMAC, relay-envelope, and broker prototypes are not wired into a network transport and are not production authentication. Broker state is in-memory only and is not safe to expose publicly. MCP Inspector and hardware validation remain pending. This is not yet a Bridge daemon, hosted ChatGPT endpoint, installer, network relay transport, public app, or verified end-to-end ChatGPT-to-phone connection. The HMAC, relay-envelope, and broker prototypes are not wired into a network transport and are not production authentication. Broker state is in-memory only and is not safe to expose publicly. In-memory credentials disappear on process exit. MCP Inspector and hardware validation remain pending.
+The feature branch includes:
+- Owner-enabled Native Termux non-interactive command execution.
+- Persistent PTY sessions with bounded session count, input/output, read wait, idle expiry, and Bridge-owned process cleanup.
+- Local Android Keystore device identity adapter using P-256 ECDSA/SHA-256 through Termux:API. Key creation is a local CLI action requiring explicit confirmation; no key has been created on the owner's phone.
+- Local MCP stdio integration with conditional terminal/session tools.
+
+GitHub Actions runs #265 and #266 passed 121 unit tests on Python 3.11, 3.12, and 3.13, plus all three real MCP SDK stdio integration tests. This is Ubuntu CI evidence only. Android PTY behavior, actual Termux:API keystore support, and the reported hardware-backed status must still be verified on the owner's phone.
+
+The device identity adapter is not yet connected to an outbound agent. There is no public MCP endpoint, device-initiated relay client, durable pairing service, production authentication middleware, or ChatGPT-to-phone connection. The in-memory authentication and relay broker prototypes are not safe to expose publicly. MCP Inspector validation and independent security review remain pending.
 
 ## Development rule
 
