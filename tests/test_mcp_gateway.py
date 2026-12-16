@@ -30,6 +30,34 @@ class McpGatewayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(token.resource, "https://bridge.example/mcp")
         self.assertEqual(token.expires_at, 2000)
 
+
+    async def test_gateway_builds_oauth_protected_streamable_http_app(self):
+        import tempfile
+        from pathlib import Path
+        from termux_bridge.mcp_gateway import build_gateway
+        from termux_bridge.relay_store import RelayQueue
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = RelayQueue(
+                Path(directory) / "relay.sqlite3",
+                signature_verifier=lambda *args: True,
+            )
+            try:
+                server = build_gateway(
+                    store=store,
+                    issuer="https://identity.example/",
+                    audience="https://bridge.example/mcp",
+                    jwks_uri="https://identity.example/.well-known/jwks.json",
+                    resource_url="https://bridge.example/mcp",
+                    hostname="bridge.example",
+                )
+                app = server.streamable_http_app()
+                paths = {route.path for route in app.routes if hasattr(route, "path")}
+                self.assertIn("/mcp", paths)
+                self.assertTrue(any("oauth-protected-resource" in path for path in paths))
+            finally:
+                store.close()
+
     async def test_invalid_token_is_rejected_without_leaking_decoder_details(self):
         class Verifier:
             def verify(self, authorization, *, required_scope):
