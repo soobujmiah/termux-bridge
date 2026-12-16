@@ -7,7 +7,10 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 from dataclasses import dataclass
+
+from .runner import _BoundedPipeReader, _kill_process_group
 from typing import Any
 
 
@@ -61,26 +64,67 @@ class TermuxKeystore:
     def _run(self, args: list[str], *, input_data: bytes | None = None,
              timeout: float | None = None) -> bytes:
         try:
-            process = subprocess.run(
+            process = subprocess.Popen(
                 [self.executable, *args],
-                input=input_data,
+                stdin=subprocess.PIPE if input_data is not None else subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 shell=False,
                 close_fds=True,
                 env=None,
-                timeout=self.timeout_seconds if timeout is None else timeout,
-                check=False,
+                start_new_session=(os.name == "posix"),
             )
-        except subprocess.TimeoutExpired as exc:
-            raise TermuxKeystoreError("termux_keystore_timeout") from exc
         except OSError as exc:
             raise TermuxKeystoreError("termux_keystore_execution_failed") from exc
-        if len(process.stdout) > self.max_output_bytes or len(process.stderr) > self.max_output_bytes:
+        assert process.stdout is not None and process.stderr is not None
+        stdout_reader = _BoundedPipeReader(process.stdout, self.max_output_bytes)
+        stderr_reader = _BoundedPipeReader(process.stderr, self.max_output_bytes)
+        stdout_reader.start()
+        stderr_reader.start()
+        writer = None
+        if input_data is not None:
+            def send_input() -> None:
+                try:
+                    assert process.stdin is not None
+                    process.stdin.write(input_data)
+                    process.stdin.flush()
+                except (BrokenPipeError, OSError):
+                    pass
+                finally:
+                    try:
+                        if process.stdin is not None:
+                            process.stdin.close()
+                    except OSError:
+                        pass
+            writer = threading.Thread(target=send_input, daemon=True)
+            writer.start()
+        try:
+            returncode = process.wait(
+                timeout=self.timeout_seconds if timeout is None else timeout
+            )
+        except subprocess.TimeoutExpired as exc:
+            _kill_process_group(process)
+            try:
+                process.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
+                pass
+            raise TermuxKeystoreError("termux_keystore_timeout") from exc
+        if writer is not None:
+            writer.join(timeout=0.5)
+        stdout_reader.join(timeout=0.05)
+        stderr_reader.join(timeout=0.05)
+        if stdout_reader.is_alive() or stderr_reader.is_alive():
+            _kill_process_group(process)
+            stdout_reader.join(timeout=1.0)
+            stderr_reader.join(timeout=1.0)
+        if (stdout_reader.is_alive() or stderr_reader.is_alive()
+                or stdout_reader.truncated or stderr_reader.truncated):
             raise TermuxKeystoreError("termux_keystore_output_limit_exceeded")
-        if process.returncode != 0:
+        if stdout_reader.read_error or stderr_reader.read_error:
+            raise TermuxKeystoreError("termux_keystore_output_read_failed")
+        if returncode != 0:
             raise TermuxKeystoreError("termux_keystore_operation_failed")
-        return process.stdout
+        return bytes(stdout_reader.data)
 
     @staticmethod
     def _public_jwk(entry: dict[str, Any]) -> dict[str, str]:
