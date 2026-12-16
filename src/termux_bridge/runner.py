@@ -1,6 +1,8 @@
 """Bounded subprocess boundary for fixed, read-only discovery probes."""
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
 import threading
 from dataclasses import dataclass
@@ -52,10 +54,28 @@ class _BoundedPipeReader(threading.Thread):
         return bytes(self.data).decode("utf-8", errors="replace")
 
 
+def _kill_process_group(process: subprocess.Popen) -> None:
+    """Kill the probe and descendants that inherited its output descriptors."""
+    if os.name == "posix":
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+            return
+        except ProcessLookupError:
+            return
+        except OSError:
+            pass
+    try:
+        process.kill()
+    except OSError:
+        pass
+
+
 class ReadOnlyCommandRunner:
     """Runs fixed read-only probes using argv, bounded time and bounded memory.
 
-    This class is not exposed as a remote tool or general-purpose shell.
+    Each POSIX probe starts in a new session so timeout and inherited-pipe
+    cleanup can terminate its process group. This is not a general-purpose
+    remote shell and does not expose arbitrary commands to remote clients.
     """
 
     def __init__(self, *, timeout_seconds: float = 3.0, output_limit_bytes: int = 16_384):
@@ -82,6 +102,7 @@ class ReadOnlyCommandRunner:
                 stderr=subprocess.PIPE,
                 close_fds=True,
                 env=None,
+                start_new_session=(os.name == "posix"),
             )
         except FileNotFoundError:
             return CommandResult(args, "unavailable", error="executable_not_found")
@@ -100,7 +121,7 @@ class ReadOnlyCommandRunner:
             status = "ok" if returncode == 0 else "failed"
             error = None
         except subprocess.TimeoutExpired:
-            process.kill()
+            _kill_process_group(process)
             try:
                 process.wait(timeout=1.0)
             except subprocess.TimeoutExpired:
@@ -109,10 +130,15 @@ class ReadOnlyCommandRunner:
             status = "timeout"
             error = "probe_timeout"
 
-        # Readers drain both pipes concurrently. A bounded join prevents an
-        # inherited descriptor in a child process from blocking this caller.
-        stdout_reader.join(timeout=1.0)
-        stderr_reader.join(timeout=1.0)
+        # A probe can exit while a descendant still holds stdout/stderr open.
+        # Give readers a short chance to observe EOF, then kill any remaining
+        # members of the isolated process group before the bounded final join.
+        stdout_reader.join(timeout=0.05)
+        stderr_reader.join(timeout=0.05)
+        if stdout_reader.is_alive() or stderr_reader.is_alive():
+            _kill_process_group(process)
+            stdout_reader.join(timeout=1.0)
+            stderr_reader.join(timeout=1.0)
 
         return CommandResult(
             args,
