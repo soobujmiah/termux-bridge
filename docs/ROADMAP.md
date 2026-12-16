@@ -74,14 +74,18 @@
 - [x] Device-identity architecture decision and Termux:API Android Keystore integration design.
 - [x] Durable device-side SQLite replay ledger primitive (not yet wired to the network agent).
 - [x] Termux:API Android Keystore device identity adapter, P-256 signing, hardware-backing check, and local-only CLI (actual phone validation pending).
-- [ ] Production authentication middleware and owner-approved pairing UX.
+- [x] OAuth JWT resource-server verifier and scope checks using an external authorization provider.
+- [x] Durable server-side client scopes bound to explicit device IDs; owner revocation.
+- [ ] External IdP authorization-code PKCE/CIMD configuration and OpenAI mTLS identity verification.
+- [ ] Owner-friendly QR/pairing UI and key rotation.
 - [x] Device-initiated outbound HTTPS polling agent, signed device proofs, and durable relay queue (real Android validation pending).
 - [x] Durable device replay ledger, relay-side nonce uniqueness, request queue bounds and per-minute rate limits (multi-node HA and response outbox remain open).
 - [ ] Remote exposure security review; no public device listener by default.
 
 ## Phase 6 — ChatGPT app integration
 
-- [ ] Hosted Streamable HTTP MCP adapter with OAuth 2.1 and OpenAI client identity verification.
+- [x] Streamable HTTP MCP gateway with OAuth JWT validation and per-client/per-device tool grants.
+- [ ] External OAuth provider setup, ChatGPT CIMD/PKCE acceptance, and OpenAI mTLS identity verification.
 - [ ] Secure relay/tunnel integration.
 - [ ] Tool discovery, approvals, long-running jobs and artifact handoff.
 - [ ] Eligible private ChatGPT web testing.
