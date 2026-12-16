@@ -36,13 +36,8 @@ class RunnerTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "process-group cleanup is POSIX-specific")
     def test_parent_exit_does_not_leave_descendant_holding_pipes(self):
-        child = "import time; time.sleep(5)"
-        parent = (
-            "import subprocess, sys; "
-            f"subprocess.Popen([sys.executable, '-c', {child!r}])"
-        )
         started = time.monotonic()
-        result = ReadOnlyCommandRunner(timeout_seconds=2).run((sys.executable, "-c", parent))
+        result = ReadOnlyCommandRunner(timeout_seconds=2).run(("sh", "-c", "sleep 5 &"))
         elapsed = time.monotonic() - started
         self.assertEqual(result.status, "ok")
         self.assertLess(elapsed, 1.0)
