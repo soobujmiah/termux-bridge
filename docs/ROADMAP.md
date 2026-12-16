@@ -71,7 +71,8 @@
 - [x] Owner-issued single-use pairing-code primitive.
 - [x] Bounded relay envelope codec.
 - [x] In-memory relay broker prototype with bounded queues, leases and owner-gated grants.
-- [ ] Secure durable device identity and credential storage.
+- [x] Device-identity architecture decision and Termux:API Android Keystore integration design.
+- [x] Termux:API Android Keystore device identity adapter, P-256 signing, hardware-backing check, and local-only CLI (actual phone validation pending).
 - [ ] Production authentication middleware and owner-approved pairing UX.
 - [ ] Device-initiated outbound authenticated channel.
 - [ ] Durable/shared replay protection, rate limits and recovery tests.
