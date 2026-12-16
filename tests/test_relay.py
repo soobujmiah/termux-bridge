@@ -103,5 +103,26 @@ class RelayEnvelopeTests(unittest.TestCase):
             )
 
 
+    def test_rejects_duplicate_keys_non_finite_numbers_and_boolean_timestamps(self):
+        clock = FakeClock()
+        request = create_request(
+            device_id="device-a", client_id="client-a",
+            scope="bridge.inspect", tool="bridge.inspect", clock=clock,
+        )
+        raw = request.encode().decode()
+        duplicate = raw.replace('"protocol":', '"protocol":"termux-bridge-relay/1","protocol":', 1)
+        with self.assertRaises(RelayProtocolError):
+            decode_request(duplicate.encode(), expected_device_id="device-a", clock=clock)
+        data = request.to_dict()
+        data["arguments"] = {"bad": float("nan")}
+        with self.assertRaises(RelayProtocolError):
+            request_with_bad_number = json.dumps(data).encode()
+            decode_request(request_with_bad_number, expected_device_id="device-a", clock=clock)
+        data = request.to_dict()
+        data["issued_at"] = True
+        with self.assertRaises(RelayProtocolError):
+            decode_request(json.dumps(data).encode(), expected_device_id="device-a", clock=clock)
+
+
 if __name__ == "__main__":
     unittest.main()
