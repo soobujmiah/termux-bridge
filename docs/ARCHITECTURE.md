@@ -45,7 +45,9 @@ Local stdio for development and compatible local clients; remote MCP endpoint or
 
 ### Device Core
 - auth context: paired client/device identity, token lifecycle, revocation;
-- policy: capability, workspace, environment, risk, approval, quota;
+- policy: capability, permission profile, environment, risk, approval, quota;
+- local owner configuration: Safe by default; Full Access can be enabled only from the device CLI;
+- Native terminal: bounded shell command execution under the Termux app UID, exposed only after local Full Access opt-in;
 - registry: versioned capabilities and schemas;
 - jobs: queue, process ownership, timeout, bounded output, artifact lifecycle;
 - audit: structured events and secret redaction;
@@ -69,7 +71,7 @@ A valid relay token never implies permission to read a path or execute a command
 
 1. Receive request, protocol version, caller identity, request ID, expiry and nonce.
 2. Validate tool name and input schema.
-3. Resolve pairing, environment and workspace scope.
+3. Resolve pairing, permission profile, environment and applicable filesystem scope.
 4. Resolve capability from the registry and current runtime evidence.
 5. Evaluate device-side policy and approval requirements.
 6. Return denial/approval request or prepare a bounded execution plan.
@@ -82,7 +84,7 @@ A valid relay token never implies permission to read a path or execute a command
 ## 5. Environment adapters
 
 ### Native Termux
-Use actual Termux prefix and package ecosystem; do not assume conventional Linux FHS or root. This is the first stable execution target.
+Use actual Termux prefix and package ecosystem; do not assume conventional Linux FHS or root. This is the first stable execution target. Safe mode confines file tools to workspaces. Locally enabled Full Access exposes the Termux user's shell and accessible userland filesystem. This is a broad trust grant, not a sandbox within Termux; arbitrary shell commands can modify/delete user-accessible data or run package and process commands. It must remain disabled by default and must not be exposed remotely until production authentication and authorization are complete.
 
 ### Ternux
 Use documented public commands and JSON interfaces only. Candidate read-only discovery:
