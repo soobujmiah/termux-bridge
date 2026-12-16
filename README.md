@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture (Decision C).
 **Release direction:** Build → verify → submit to Plugins Directory → install and test.
-**Status:** Phase 1 read-only Core, local MCP stdio adapter, in-memory authentication primitives, and bounded relay prototypes are implemented on a feature branch. Full CI passes on Python 3.11–3.13; MCP Inspector and real-device validation remain pending.
+**Status:** Phase 1 read-only Core, local MCP stdio adapter, in-memory authentication primitives, and bounded relay prototypes are implemented on a feature branch. Full CI passes on Python 3.11–3.13, and a real MCP SDK stdio subprocess integration test passes; MCP Inspector and real-device validation remain pending.
 
 Termux Bridge is a personal AI compute gateway for Android. Its primary purpose is to let ChatGPT, through a supported integration surface, plan and request approved work on the owner's Android device: inspect environments, edit scoped project files, run commands, build and test software, use verified CPU/GPU workloads, and return logs and artifacts.
 
@@ -65,7 +65,7 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plug
 
 ## Current state
 
-The repository contains the specifications plus a Phase 1 Python package for read-only Native Termux/Ternux discovery, a fail-closed policy preview, audit helpers, a local MCP stdio adapter, in-memory authentication/replay primitives, request-bound HMAC verification, and a bounded relay request-envelope codec and broker prototype on `feature/phase-1-native-core`. GitHub Actions run 161 completed successfully: compile and all 78 unit tests passed on Python 3.11, 3.12, and 3.13. This is not yet a Bridge daemon, hosted ChatGPT endpoint, installer, network relay transport, public app, or verified end-to-end ChatGPT-to-phone connection. The HMAC, relay-envelope, and broker prototypes are not wired into a network transport and are not production authentication. Broker state is in-memory only and is not safe to expose publicly. In-memory credentials disappear on process exit. MCP Inspector and hardware validation remain pending.
+The repository contains the specifications plus a Phase 1 Python package for read-only Native Termux/Ternux discovery, a fail-closed policy preview, audit helpers, a local MCP stdio adapter, in-memory authentication/replay primitives, request-bound HMAC verification, and a bounded relay request-envelope codec and broker prototype on `feature/phase-1-native-core`. GitHub Actions run 169 completed successfully: compile and 79 discovered unit tests passed on Python 3.11, 3.12, and 3.13 (one optional-SDK test is skipped in this base matrix), plus a dedicated real MCP SDK 1.30.0 stdio integration test passed. This is not yet a Bridge daemon, hosted ChatGPT endpoint, installer, network relay transport, public app, or verified end-to-end ChatGPT-to-phone connection. The HMAC, relay-envelope, and broker prototypes are not wired into a network transport and are not production authentication. Broker state is in-memory only and is not safe to expose publicly. In-memory credentials disappear on process exit. MCP Inspector and hardware validation remain pending.
 
 ## Development rule
 
