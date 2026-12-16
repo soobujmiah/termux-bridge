@@ -1,0 +1,60 @@
+"""Optional MCP stdio adapter over the provider-neutral Bridge Core."""
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from .core import BridgeCore, CoreError
+
+
+def create_server(*, core: BridgeCore | None = None,
+                  server_factory: Callable[..., Any] | None = None) -> Any:
+    """Create an MCP server; factory injection keeps core tests SDK-independent."""
+    if server_factory is None:
+        try:
+            from mcp.server.fastmcp import FastMCP
+        except ImportError as exc:
+            raise RuntimeError(
+                "MCP support is optional. Install with: "
+                "python -m pip install 'termux-bridge[mcp]'"
+            ) from exc
+        server_factory = FastMCP
+
+    bridge = core or BridgeCore()
+    server = server_factory("Termux Bridge")
+
+    @server.tool()
+    def bridge_inspect() -> dict[str, Any]:
+        """Read-only discovery of Native Termux and documented Ternux capabilities."""
+        return bridge.call_tool("bridge.inspect")
+
+    @server.tool()
+    def bridge_policy_preview(operation: str, environment: str,
+                              target_path: str | None = None) -> dict[str, Any]:
+        """Preview policy only; this tool never executes the requested operation."""
+        arguments: dict[str, Any] = {
+            "operation": operation,
+            "environment": environment,
+        }
+        if target_path is not None:
+            arguments["target_path"] = target_path
+        try:
+            return bridge.call_tool("bridge.policy.preview", arguments)
+        except CoreError as exc:
+            return {
+                "ok": False,
+                "error": {"code": exc.code, "message": exc.message},
+                "executed": False,
+            }
+
+    return server
+
+
+def main() -> int:
+    server = create_server()
+    # MCP stdio owns stdout. Do not print diagnostics from this process.
+    server.run(transport="stdio")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
