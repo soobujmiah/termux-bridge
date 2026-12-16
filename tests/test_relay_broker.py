@@ -140,6 +140,28 @@ class RelayBrokerTests(unittest.TestCase):
         with self.assertRaises(RelayBrokerError):
             self.broker.grant_client("phone-a", "other", {"bridge.inspect"}, owner_approved=1)
 
+
+    def test_global_device_and_pending_limits_are_enforced(self):
+        tiny = RelayBroker(clock=self.clock, max_registered_devices=1, max_pending_total=1)
+        tiny.register_device(DeviceIdentity("one", True), owner_approved=True)
+        with self.assertRaises(RelayBrokerError):
+            tiny.register_device(DeviceIdentity("two", True), owner_approved=True)
+        tiny.grant_client("one", "client", {"bridge.inspect"}, owner_approved=True)
+        req = create_request(device_id="one", client_id="client", scope="bridge.inspect",
+                             tool="bridge.inspect", clock=self.clock)
+        tiny.enqueue(req, authenticated_client_id="client")
+        other = RelayBroker(clock=self.clock, max_pending_total=1)
+        other.register_device(DeviceIdentity("other", True), owner_approved=True)
+        other.grant_client("other", "client", {"bridge.inspect"}, owner_approved=True)
+        req2 = create_request(device_id="other", client_id="client", scope="bridge.inspect",
+                              tool="bridge.inspect", clock=self.clock)
+        other.enqueue(req2, authenticated_client_id="client")
+        # Each broker enforces its own global capacity; the configured cap is one.
+        with self.assertRaises(RelayBrokerError):
+            other.enqueue(create_request(device_id="other", client_id="client",
+                                         scope="bridge.inspect", tool="bridge.inspect",
+                                         clock=self.clock), authenticated_client_id="client")
+
     def test_heartbeat_renews_lease(self):
         self.clock.now += 8
         renewed = self.broker.heartbeat(self.identity, self.lease.lease_id)
