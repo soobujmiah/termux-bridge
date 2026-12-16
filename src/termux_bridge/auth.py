@@ -51,9 +51,11 @@ class InMemoryCredentialStore:
 
     def issue(self, client_id: str, scopes: tuple[str, ...],
               ttl_seconds: int = 3600) -> ClientCredential:
-        if not client_id or len(client_id) > 128:
+        if not isinstance(client_id, str) or not client_id or len(client_id) > 128:
             raise ValueError("client_id must contain 1 to 128 characters")
-        if not scopes or any(not scope or len(scope) > 128 for scope in scopes):
+        if (not isinstance(scopes, (tuple, list)) or not scopes
+                or any(not isinstance(scope, str) or not scope or len(scope) > 128
+                       for scope in scopes)):
             raise ValueError("at least one valid scope is required")
         if ttl_seconds < 1 or ttl_seconds > 86400:
             raise ValueError("ttl_seconds must be between 1 and 86400")
@@ -71,7 +73,7 @@ class InMemoryCredentialStore:
 
     def verify(self, client_id: str, token: str,
                required_scope: str | None = None) -> AuthenticatedClient:
-        if not isinstance(token, str):
+        if not isinstance(client_id, str) or not isinstance(token, str):
             raise AuthenticationError("credential_invalid_or_expired")
         with self._lock:
             record = self._records.get(client_id)
@@ -107,7 +109,8 @@ class ReplayGuard:
         self._lock = threading.Lock()
 
     def accept(self, client_id: str, nonce: str) -> bool:
-        if not client_id or not nonce or len(nonce) > 256:
+        if (not isinstance(client_id, str) or not client_id
+                or not isinstance(nonce, str) or not nonce or len(nonce) > 256):
             raise AuthenticationError("invalid_nonce")
         with self._lock:
             now = int(self._clock())
@@ -157,7 +160,9 @@ class PairingCodeStore:
         self._lock = threading.Lock()
 
     def issue(self, scopes: tuple[str, ...], ttl_seconds: int = 120) -> PairingCode:
-        if not scopes or any(not scope or len(scope) > 128 for scope in scopes):
+        if (not isinstance(scopes, (tuple, list)) or not scopes
+                or any(not isinstance(scope, str) or not scope or len(scope) > 128
+                       for scope in scopes)):
             raise ValueError("at least one valid scope is required")
         if ttl_seconds < 30 or ttl_seconds > 300:
             raise ValueError("pairing code lifetime must be between 30 and 300 seconds")
