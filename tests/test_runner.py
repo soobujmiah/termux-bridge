@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -9,32 +11,35 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ReadOnlyCommandRunner().run([])
 
-    def test_uses_no_shell_and_bounded_timeout(self):
-        with patch("termux_bridge.runner.subprocess.run") as run:
-            run.return_value.returncode = 0
-            run.return_value.stdout = "abcdef"
-            run.return_value.stderr = ""
-            result = ReadOnlyCommandRunner(timeout_seconds=1, output_limit_bytes=4).run(("echo", "ok"))
-        self.assertEqual(result.status, "ok")
-        self.assertEqual(result.stdout, "abcd")
-        kwargs = run.call_args.kwargs
-        self.assertFalse(kwargs["shell"])
-        self.assertEqual(kwargs["timeout"], 1)
-        self.assertIsNotNone(kwargs["stdin"])
+    def test_rejects_nul_in_argv(self):
+        with self.assertRaises(ValueError):
+            ReadOnlyCommandRunner().run(("echo", "bad\x00arg"))
 
-    def test_subprocess_output_uses_lossy_utf8_decoding(self):
-        with patch("termux_bridge.runner.subprocess.run") as run:
-            run.return_value.returncode = 0
-            run.return_value.stdout = "valid � replacement"
-            run.return_value.stderr = ""
-            ReadOnlyCommandRunner().run(("tool",))
-        self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
-        self.assertEqual(run.call_args.kwargs["errors"], "replace")
+    def test_streams_and_caps_stdout_and_stderr(self):
+        code = "import sys; sys.stdout.write('A' * 200000); sys.stderr.write('B' * 200000)"
+        result = ReadOnlyCommandRunner(output_limit_bytes=128).run((sys.executable, "-c", code))
+        self.assertEqual(result.status, "ok")
+        self.assertEqual(len(result.stdout.encode("utf-8")), 128)
+        self.assertEqual(len(result.stderr.encode("utf-8")), 128)
+        self.assertTrue(result.stdout_truncated)
+        self.assertTrue(result.stderr_truncated)
+
+    def test_timeout_kills_direct_child(self):
+        result = ReadOnlyCommandRunner(timeout_seconds=0.1).run(
+            (sys.executable, "-c", "import time; time.sleep(5)")
+        )
+        self.assertEqual(result.status, "timeout")
+        self.assertEqual(result.error, "probe_timeout")
+        self.assertIsNotNone(result.returncode)
 
     def test_missing_executable_is_nonfatal(self):
-        with patch("termux_bridge.runner.subprocess.run", side_effect=FileNotFoundError):
-            result = ReadOnlyCommandRunner().run(("not-a-real-command",))
+        result = ReadOnlyCommandRunner().run(("termux-bridge-command-that-does-not-exist",))
         self.assertEqual(result.status, "unavailable")
+
+    def test_does_not_use_shell(self):
+        with patch("termux_bridge.runner.subprocess.Popen", side_effect=FileNotFoundError) as popen:
+            ReadOnlyCommandRunner().run(("tool", "argument"))
+        self.assertFalse(popen.call_args.kwargs["shell"])
 
 
 if __name__ == "__main__":
