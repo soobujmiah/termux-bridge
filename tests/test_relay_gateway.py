@@ -121,6 +121,30 @@ class RelayStoreTests(unittest.TestCase):
         with self.assertRaisesRegex(RelayStoreError, "response_request_mismatch"):
             self.store.accept_response(DEVICE_ID, response)
 
+
+    def test_client_grant_is_bound_to_exact_device(self):
+        other_jwk = dict(JWK)
+        other_jwk["x"] = "B" * 43
+        other_id = hashlib.sha256(
+            json.dumps(other_jwk, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        self.store.register_device(other_id, other_jwk)
+        with self.assertRaisesRegex(RelayStoreError, "device_not_granted"):
+            self.store.enqueue(
+                device_id=other_id, client_id="client-a",
+                tool="bridge.inspect", arguments={},
+            )
+        self.assertEqual(self.store.list_devices_for_client("client-a"), [DEVICE_ID])
+
+    def test_device_revocation_revokes_client_device_binding(self):
+        self.assertTrue(self.store.revoke_device(DEVICE_ID))
+        self.assertEqual(self.store.list_devices_for_client("client-a"), [])
+        with self.assertRaisesRegex(RelayStoreError, "not_registered"):
+            self.store.enqueue(
+                device_id=DEVICE_ID, client_id="client-a",
+                tool="bridge.inspect", arguments={},
+            )
+
     def test_queue_capacity_is_bounded(self):
         small = RelayQueue(
             Path(self.temp.name) / "small.sqlite3",
