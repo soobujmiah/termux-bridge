@@ -44,8 +44,19 @@ class RelayBrokerTests(unittest.TestCase):
         self.broker.grant_client("phone-a", "other-client", {"bridge.inspect"}, owner_approved=True)
         req = self.request("other-client")
         self.broker.enqueue(req, authenticated_client_id="other-client")
+        self.broker.next_request(self.identity, self.lease.lease_id)
+        self.broker.complete(self.identity, self.lease.lease_id, req.request_id, {"secret": "x"})
         with self.assertRaises(RelayBrokerError):
             self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app")
+        self.assertEqual(self.broker.take_response(req.request_id, authenticated_client_id="other-client"),
+                         {"secret": "x"})
+
+    def test_queue_capacity_includes_in_flight_requests(self):
+        first = self.request()
+        self.broker.enqueue(first, authenticated_client_id="chatgpt-app")
+        self.broker.next_request(self.identity, self.lease.lease_id)
+        with self.assertRaises(RelayBrokerError):
+            self.broker.enqueue(self.request(), authenticated_client_id="chatgpt-app")
 
     def test_queue_is_bounded_and_duplicate_ids_rejected(self):
         req = self.request()
@@ -56,15 +67,25 @@ class RelayBrokerTests(unittest.TestCase):
             self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
 
     def test_stale_lease_disconnects_and_fails_closed(self):
+        req = self.request()
+        self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
         self.clock.now += 11
         with self.assertRaises(RelayBrokerError):
             self.broker.next_request(self.identity, self.lease.lease_id)
-        with self.assertRaises(RelayBrokerError):
-            self.broker.next_request(self.identity, self.lease.lease_id)
+        self.assertEqual(self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app"),
+                         {"ok": False, "error": "device_lease_expired"})
 
-    def test_unregister_fails_pending_request(self):
+    def test_unregister_fails_queued_and_in_flight_requests(self):
+        queued = self.request()
+        self.broker.enqueue(queued, authenticated_client_id="chatgpt-app")
+        self.broker.unregister_device(self.identity, self.lease.lease_id)
+        self.assertEqual(self.broker.take_response(queued.request_id, authenticated_client_id="chatgpt-app"),
+                         {"ok": False, "error": "device_disconnected"})
+
+    def test_disconnect_fails_already_dequeued_request(self):
         req = self.request()
         self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+        self.broker.next_request(self.identity, self.lease.lease_id)
         self.broker.unregister_device(self.identity, self.lease.lease_id)
         self.assertEqual(self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app"),
                          {"ok": False, "error": "device_disconnected"})
