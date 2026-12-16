@@ -4,17 +4,18 @@ from __future__ import annotations
 import secrets
 import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .relay import RelayProtocolError, RelayRequest, _validate_json_value
+from .relay import RelayProtocolError, RelayRequest, _validate_json_value, decode_request
 
 DEFAULT_LEASE_SECONDS = 45
 MAX_LEASE_SECONDS = 300
 MAX_PENDING_PER_DEVICE = 32
 MAX_COMPLETED_RESPONSES = 128
 MAX_RESPONSE_BYTES = 1_048_576
+MAX_SEEN_REQUEST_IDS = 10_000
 _ALLOWED_SCOPES = frozenset({"bridge.inspect", "bridge.policy.preview"})
 
 
@@ -72,6 +73,7 @@ class RelayBroker:
         self._pending: dict[str, _Pending] = {}
         self._responses: dict[str, dict[str, Any]] = {}
         self._response_owners: dict[str, str] = {}
+        self._seen_request_ids: OrderedDict[str, int] = OrderedDict()
 
     def register_device(self, identity: DeviceIdentity, *, owner_approved: bool) -> DeviceLease:
         self._validate_identity(identity)
@@ -127,12 +129,18 @@ class RelayBroker:
             raise RelayBrokerError("invalid_request")
         if request.client_id != authenticated_client_id:
             raise RelayBrokerError("client_identity_mismatch")
-        if (not request.device_id or len(request.device_id) > 128
-                or not request.client_id or len(request.client_id) > 128
-                or request.tool not in _ALLOWED_SCOPES or request.scope != request.tool):
+        if (not isinstance(request.device_id, str) or not request.device_id
+                or len(request.device_id) > 128
+                or not isinstance(request.client_id, str) or not request.client_id
+                or len(request.client_id) > 128
+                or not isinstance(request.request_id, str)
+                or not isinstance(request.tool, str) or request.tool not in _ALLOWED_SCOPES
+                or not isinstance(request.scope, str) or request.scope != request.tool):
             raise RelayBrokerError("invalid_request_identity_or_scope")
         try:
-            request.encode()
+            validated_request = decode_request(
+                request.encode(), expected_device_id=request.device_id, clock=self._clock
+            )
         except RelayProtocolError as exc:
             raise RelayBrokerError("invalid_request_envelope") from exc
         with self._lock:
@@ -140,18 +148,27 @@ class RelayBroker:
             scopes = state.authorized_clients.get(authenticated_client_id, frozenset())
             if request.scope not in scopes:
                 raise RelayBrokerError("client_scope_not_granted")
-            if request.expires_at <= int(self._clock()):
+            now = int(self._clock())
+            for old_id, expiry in list(self._seen_request_ids.items()):
+                if expiry <= now:
+                    self._seen_request_ids.pop(old_id, None)
+            if validated_request.expires_at <= now:
                 raise RelayBrokerError("request_expired")
+            if validated_request.request_id in self._seen_request_ids:
+                raise RelayBrokerError("duplicate_request_id")
+            if len(self._seen_request_ids) >= MAX_SEEN_REQUEST_IDS:
+                raise RelayBrokerError("request_replay_cache_full")
             pending_for_device = sum(
-                item.request.device_id == request.device_id for item in self._pending.values()
+                item.request.device_id == validated_request.device_id for item in self._pending.values()
             )
             if pending_for_device >= self._max_pending:
                 raise RelayBrokerError("device_queue_full")
-            if request.request_id in self._pending or request.request_id in self._responses:
+            if validated_request.request_id in self._pending or validated_request.request_id in self._responses:
                 raise RelayBrokerError("duplicate_request_id")
-            self._pending[request.request_id] = _Pending(request, int(self._clock()))
-            state.queue.append(request.request_id)
-            return request.request_id
+            self._pending[validated_request.request_id] = _Pending(validated_request, now)
+            self._seen_request_ids[validated_request.request_id] = validated_request.expires_at
+            state.queue.append(validated_request.request_id)
+            return validated_request.request_id
 
     def next_request(self, identity: DeviceIdentity, lease_id: str) -> RelayRequest | None:
         with self._lock:
