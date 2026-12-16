@@ -11,6 +11,17 @@
 - Single-use nonce tracking per client with TTL, a hard capacity limit, and thread-safe replay rejection.
 - Fail-closed errors for invalid, expired, revoked, out-of-scope, replayed, or capacity-exceeded requests.
 
+## Owner-issued pairing-code primitive
+
+The local foundation now includes an in-memory `PairingCodeStore`:
+
+- A trusted local owner action calls `issue()`; it returns a high-entropy code with a 30–300 second lifetime.
+- The code is stored only as a SHA-256 digest, is bound to an explicit scope set, and can be consumed once for a client ID.
+- Expired codes are purged; pending entries have a hard capacity limit.
+- Pairing code issuance must never be exposed as a remote MCP tool or unauthenticated HTTP route.
+
+This is a protocol primitive, not a completed pairing UX. It does not prove the identity of the remote client, provide device attestation, or replace HTTPS, rate limiting, secure credential storage, or an owner-visible confirmation screen.
+
 ## Deliberate limitations
 
 - State is memory-only and disappears on process exit.
