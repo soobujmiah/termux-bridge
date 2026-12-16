@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture.
 **Release direction:** Complete development, submit to the ChatGPT Plugins Directory, then install and test the published app on the owner's account.
-**Status:** Proposed. No implementation phase is complete.
+**Status:** Phase 1 initial code skeleton committed to `feature/phase-1-native-core`; CI and device validation pending.
 
 ## Phase 0 — Product and integration feasibility
 
@@ -18,11 +18,14 @@
 
 ## Phase 1 — Native Termux Core foundation
 
-- [ ] Project skeleton and pinned toolchain.
-- [ ] Read-only Native Termux detection.
-- [ ] Read-only Ternux capability/guest discovery.
-- [ ] Versioned capability registry and fixtures.
-- [ ] CI and unit tests.
+- [x] Python package skeleton and standard-library-only initial dependency policy.
+- [x] Read-only Native Termux detection.
+- [x] Read-only Ternux capability/guest/display discovery probes.
+- [x] Versioned capability report shape; unknown schemas remain unverified.
+- [x] Initial unit tests authored.
+- [ ] Run CI and review results.
+- [ ] Validate on the owner's actual Native Termux device.
+- [ ] Capture real Ternux schema fixtures and approve compatibility allowlist.
 
 ## Phase 2 — Local Core and MCP
 
