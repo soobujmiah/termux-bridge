@@ -1,46 +1,41 @@
-# Plugin Distribution and Publishing Strategy
+# ChatGPT App, Plugin, and Distribution Strategy
 
-**Status:** Strategy only; recheck provider requirements before submission.
+**Status:** Strategy only. Provider requirements and availability must be rechecked before each release.
 
-## Separate deliverables
+## Product priority
 
-### Device Companion
-Installed by the device owner in Native Termux. Executes local work and holds device-side permissions.
+ChatGPT is the primary user experience. An App/Plugin integration is one connection and distribution mechanism—not the product's purpose. Bridge Core remains provider-neutral and can serve other compatible clients through adapters.
 
-### AI Client Plugin
-Installed by a user in an AI client. Exposes supported Bridge tools and connects to a paired device through supported authenticated transport.
+## Current ChatGPT integration reality (checked 2026-12-16)
 
-Installing the client plugin does not install software on Android and does not itself grant device access.
+OpenAI's current Help Center says:
+- custom MCP server connections and full MCP support are available on ChatGPT Business and Enterprise/Edu on ChatGPT web;
+- custom MCP servers cannot be connected on mobile ("web only");
+- a custom server must be reachable through a public HTTPS MCP endpoint or supported Secure MCP Tunnel;
+- workspace roles and permissions govern who can create, test, and publish custom connections;
+- App Directory submissions are accepted through the Apps SDK flow, but submission/approval and client-surface availability are provider-controlled.
 
-## Local testing
+A public directory listing is not a workaround or guarantee of Android mobile custom-MCP access. Verify every target surface independently.
 
-Before public listing:
-1. Run local MCP server over stdio.
-2. Test with MCP Inspector and at least one production MCP client.
-3. Verify schemas, errors, approvals, job behavior, and environment isolation.
-4. Test on a real Termux device.
-5. Test relay separately with test identities and non-production credentials.
+## Integration tracks
 
-Never assume ChatGPT mobile supports custom MCP connections. Provider plans, clients, and surfaces differ. Verify official current documentation and account eligibility before promising compatibility.
+### Track A — Direct ChatGPT integration (primary)
+Build a ChatGPT-compatible MCP provider adapter, tool descriptions, auth, approval-aware behavior, and onboarding. Validate first on an eligible ChatGPT web workspace. Keep mobile availability marked unsupported until OpenAI explicitly documents and testing confirms it.
 
-## Public distribution goal
+### Track B — OpenAI API agent (interim, separate)
+Responses API supports remote MCP and Secure MCP Tunnel. A project-owned API agent can use Bridge tools and prove the phone-compute workflow. This is a separate application, requires API credentials, and incurs API billing independently of a ChatGPT subscription. It is not direct tool access from the user's regular ChatGPT Android conversation.
 
-The goal is a provider-approved public Plugin Directory listing where available. Approval is not guaranteed. Requirements may include production HTTPS MCP endpoint, supported transport/authentication, verified developer ownership, privacy policy, terms, tool descriptions and disclosures, demo/testing evidence, security review, and provider approval.
+### Track C — Other MCP clients (universal)
+Local stdio clients and compatible remote clients validate provider neutrality and interoperability. They are not substitutes for the primary ChatGPT acceptance gate.
 
-Submission format, transport, review process, and client availability are provider-controlled and may change. Capture current official requirements in a dated checklist for every submission.
+## Distribution checklist
 
-## Hosting models
+Before submission: verify current Apps SDK and App Directory requirements; confirm supported surfaces; publish privacy policy and terms; review tool side effects; verify authentication and revocation; complete security testing; provide clear pairing/disconnect UX; and record approval status. Never claim submission or approval before it occurs.
 
-- Maintained project relay: easiest onboarding, but creates hosting, security, availability, and privacy responsibilities.
-- Self-hosted relay: user control, but requires deployment and maintenance.
-- Local-only MCP: lowest infrastructure/privacy exposure, but requires a compatible local client.
+## Hosting choices
 
-Never expose a raw device shell to the internet. Device-side authorization remains authoritative.
+- Maintained relay: easier onboarding, but creates availability, security, cost, and privacy obligations.
+- Self-hosted relay/tunnel: more owner control, more operational burden.
+- Local-only MCP: simplest privacy model, limited to compatible local clients.
 
-## Onboarding
-
-Install client plugin; install Companion from verifiable release; generate one-time pairing code locally; complete pairing; review device identity, capabilities, and permission mode; start Safe; grant capabilities individually.
-
-## Trust and branding
-
-Disclose that the plugin can request actions on a paired user's device. Describe side effects and permissions, publish security contact/reporting details, and provide disconnect/revoke.
+Device-side policy remains authoritative in every model. Never expose a raw shell.
