@@ -58,9 +58,11 @@ class RelayAsgiApp:
                 return
             if path == "/v1/admin/clients" and method == "POST":
                 self._require_token(headers, self.admin_token)
-                if set(body) != {"client_id", "scopes"}:
+                if set(body) != {"client_id", "device_id", "scopes"}:
                     raise ValueError("admin_client_fields_invalid")
-                self.store.grant_client(body["client_id"], body["scopes"])
+                self.store.grant_client(
+                    body["client_id"], body["scopes"], device_id=body["device_id"]
+                )
                 await self._respond(send, 201, {"granted": True})
                 return
             parts = [part for part in path.split("/") if part]
