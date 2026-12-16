@@ -44,6 +44,7 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plug
 - [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md)
 - [Security model](docs/SECURITY.md)
 - [Safe execution policy engine](docs/POLICY-ENGINE.md)
+- [Audit and bounded execution](docs/AUDIT-AND-BOUNDED-EXECUTION.md)
 - [MCP API](docs/MCP-API.md)
 - [Ternux integration](docs/TERNux-INTEGRATION.md)
 - [Installation](docs/INSTALLATION.md)
