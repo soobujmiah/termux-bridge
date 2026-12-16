@@ -1,14 +1,14 @@
 # Provider-neutral Core API
 
-**Status:** Initial in-process API implemented. It is not yet an MCP transport and does not execute commands.
+**Status:** Initial in-process API and local MCP stdio adapter implemented. No remote ChatGPT endpoint or command execution exists.
 
 `BridgeCore` exposes a stable provider-neutral facade:
 
 - `bridge.inspect`: read-only Native Termux/Ternux discovery.
 - `bridge.policy.preview`: evaluate a typed operation against an injected policy context.
 
-Tool descriptions and JSON input schemas are returned by `list_tools()`. Calls return structured success data or raise `CoreError` with a stable error code and message.
+The local MCP adapter maps these to `bridge_inspect` and `bridge_policy_preview`. The policy preview always returns `executed: false`. A positive policy decision is not an execution grant.
 
-The policy preview always returns `executed: false`. A positive policy decision is not an execution grant; there is no general-purpose executor, filesystem writer, package installer, approval verifier, remote endpoint, or MCP server in this phase.
+There is no general-purpose executor, filesystem writer, package installer, approval verifier, remote endpoint, or relay. The local adapter uses the official Python MCP SDK as an optional dependency and stdio transport; it does not make a direct connection from ChatGPT to the phone.
 
-The next transport adapter should map these stable contracts to a maintained MCP SDK and test against the selected MCP protocol revision. Do not couple the Core API to ChatGPT-specific request objects.
+The hosted ChatGPT app will require a separately secured Streamable HTTP server and a device-initiated outbound relay/tunnel. Keep provider request objects out of the Core API.
