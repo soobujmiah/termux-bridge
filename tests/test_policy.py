@@ -43,13 +43,13 @@ class PolicyEngineTests(unittest.TestCase):
             self.assertEqual(result.canonical_path, str(target.resolve()))
 
     def test_path_is_required_for_workspace_operations(self):
-        self.assertEqual(self.decide(Operation.READ).reason, "workspace_path_required")
+        self.assertEqual(self.decide(Operation.READ).reason, "absolute_path_required")
 
     def test_path_traversal_is_denied(self):
         target = str(self.root / ".." / "outside.txt")
         result = self.decide(Operation.READ, target)
         self.assertFalse(result.allowed)
-        self.assertEqual(result.reason, "path_outside_approved_workspace")
+        self.assertEqual(result.reason, "invalid_absolute_path")
 
     def test_symlink_escape_is_denied(self):
         outside = Path(self.temp.name) / "outside"
@@ -72,7 +72,7 @@ class PolicyEngineTests(unittest.TestCase):
         self.assertFalse(result.allowed)
         self.assertEqual(result.reason, "environment_not_explicitly_allowed")
 
-    def test_mutations_always_require_approval_and_remain_denied(self):
+    def test_mutations_require_approval_in_safe_mode(self):
         operations = (
             Operation.WRITE, Operation.DELETE, Operation.PACKAGE_INSTALL,
             Operation.NETWORK_EXPOSE, Operation.SERVICE_RESTART, Operation.REBOOT,
@@ -82,7 +82,7 @@ class PolicyEngineTests(unittest.TestCase):
             self.assertFalse(result.allowed)
             self.assertTrue(result.requires_approval)
 
-    def test_general_execution_is_not_available(self):
+    def test_general_execution_is_not_available_without_local_full_access_grant(self):
         result = self.decide(Operation.EXECUTE)
         self.assertFalse(result.allowed)
         self.assertFalse(result.requires_approval)
@@ -92,10 +92,12 @@ class PolicyEngineTests(unittest.TestCase):
             mode=PermissionMode.EMERGENCY_LOCK,
             workspace_roots=(str(self.root),),
             allowed_environments=("native", "debian"),
+            native_full_access_enabled=True,
         )
         self.assertEqual(self.decide(Operation.INSPECT, context=locked).reason, "emergency_lock")
+        self.assertFalse(self.decide(Operation.EXECUTE, context=locked).allowed)
 
-    def test_full_access_does_not_bypass_workspace_or_approval(self):
+    def test_full_access_mode_alone_does_not_expand_filesystem_or_execution(self):
         full = PolicyContext(
             mode=PermissionMode.FULL_ACCESS,
             workspace_roots=(str(self.root),),
@@ -103,6 +105,56 @@ class PolicyEngineTests(unittest.TestCase):
         )
         self.assertFalse(self.decide(Operation.READ, "/tmp/not-approved", context=full).allowed)
         self.assertTrue(self.decide(Operation.WRITE, self.root / "file", context=full).requires_approval)
+        self.assertFalse(self.decide(Operation.EXECUTE, context=full).allowed)
+
+    def test_local_native_full_access_grant_allows_termux_userland_filesystem_and_shell(self):
+        full = PolicyContext(
+            mode=PermissionMode.FULL_ACCESS,
+            allowed_environments=("native",),
+            native_full_access_enabled=True,
+        )
+        for operation in (Operation.READ, Operation.LIST, Operation.WRITE):
+            result = self.decide(operation, "/tmp/bridge-file", context=full)
+            self.assertTrue(result.allowed, result.reason)
+            self.assertEqual(result.reason, "native_full_access_filesystem")
+        execution = self.decide(Operation.EXECUTE, context=full)
+        self.assertTrue(execution.allowed)
+        self.assertEqual(execution.reason, "native_full_terminal_enabled")
+
+    def test_native_full_access_does_not_grant_shared_storage(self):
+        full = PolicyContext(
+            mode=PermissionMode.FULL_ACCESS,
+            allowed_environments=("native",),
+            native_full_access_enabled=True,
+        )
+        for operation in (Operation.READ, Operation.LIST, Operation.WRITE):
+            result = self.decide(operation, "/sdcard/secret.txt", context=full)
+            self.assertFalse(result.allowed)
+            self.assertEqual(result.reason, "android_shared_storage_not_granted")
+
+    def test_native_full_access_does_not_grant_other_environments(self):
+        full = PolicyContext(
+            mode=PermissionMode.FULL_ACCESS,
+            allowed_environments=("native", "debian"),
+            native_full_access_enabled=True,
+        )
+        result = self.decide(Operation.EXECUTE, environment="debian", context=full)
+        self.assertFalse(result.allowed)
+        self.assertEqual(result.reason, "native_full_terminal_not_enabled")
+
+    def test_high_impact_structured_operations_still_require_approval(self):
+        full = PolicyContext(
+            mode=PermissionMode.FULL_ACCESS,
+            allowed_environments=("native",),
+            native_full_access_enabled=True,
+        )
+        for operation in (
+            Operation.DELETE, Operation.PACKAGE_INSTALL, Operation.NETWORK_EXPOSE,
+            Operation.SERVICE_RESTART, Operation.REBOOT,
+        ):
+            result = self.decide(operation, "/tmp/target", context=full)
+            self.assertFalse(result.allowed)
+            self.assertTrue(result.requires_approval)
 
 
 if __name__ == "__main__":
