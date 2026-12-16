@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture.
 **Release direction:** Complete development, submit to the ChatGPT Plugins Directory, then install and test the published app on the owner's account.
-**Status:** Phase 1 Core, local MCP stdio adapter, and in-memory auth primitives implemented on `feature/phase-1-native-core`; CI, SDK/Inspector, and device validation remain pending.
+**Status:** Phase 1 Core, local MCP stdio adapter, in-memory auth and relay primitives implemented on `feature/phase-1-native-core`; GitHub Actions passes on Python 3.11–3.13. SDK/Inspector and device validation remain pending.
 
 ## Phase 0 — Product and integration feasibility
 
@@ -26,7 +26,7 @@
 - [x] Provider-neutral Core API.
 - [x] Optional MCP stdio adapter with read-only tools.
 - [x] In-memory client credential, scope, expiry, revocation, and replay-guard primitives (not production auth).
-- [ ] Diagnose GitHub Actions failures; current jobs fail without retrievable step logs.
+- [x] GitHub Actions CI: compile and 78 unit tests pass on Python 3.11, 3.12, and 3.13.
 - [ ] Validate on the owner's actual Native Termux device.
 - [ ] Capture real Ternux schema fixtures and approve compatibility allowlist.
 - [ ] Validate MCP stdio using pinned SDK and MCP Inspector.
@@ -51,7 +51,7 @@
 - [ ] Artifact collection and controlled retrieval.
 - [x] Structured audit event model and common secret-redaction helpers (not yet persisted or tamper-evident).
 - [x] Streaming, memory-bounded stdout/stderr collection for fixed discovery probes.
-- [ ] Process-group ownership, descendant cleanup, and resource quotas before general execution.
+- [x] POSIX process-group isolation and cleanup for bounded discovery probes; escaped descendants and resource quotas remain open.
 
 ## Phase 4 — Ternux and workload adapters
 
