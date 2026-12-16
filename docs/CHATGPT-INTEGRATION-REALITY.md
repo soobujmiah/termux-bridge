@@ -1,6 +1,6 @@
 # ChatGPT Integration Reality
 
-**Research checked:** 2026-12-16  
+**Research checked:** 2026-12-17  
 **Purpose:** Record platform constraints that materially affect Termux Bridge feasibility. Recheck official documentation before each release.
 
 ## 1. Three different connection paths
@@ -19,7 +19,7 @@ This is the private development/test route. It is suitable for testing Bridge on
 
 OpenAI's current Help Center says the Plugins Directory is visible across ChatGPT plans, while installing and invoking a specific plugin/app depends on plan, workspace, role, surface, region, and the included app's capabilities. Apps are now discoverable through the Plugins Directory; older "App Directory" wording may still appear in developer submission material.
 
-This gives Termux Bridge a second route: finish the product, satisfy security/privacy/reliability requirements, submit the ChatGPT app/plugin for review, and—only after approval and publication—install it from the directory and test it on the owner's account.
+This gives Termux Bridge a second route: finish the product, satisfy security/privacy/reliability requirements, submit the ChatGPT app/plugin for review, and—only after approval and publication—install it from the directory and test it on the owner's account. No submission has been made, no listing exists, and directory approval/mobile compatibility are not guaranteed.
 
 Important distinction:
 - Directory visibility does not guarantee that this specific app can be connected or invoked on every plan or surface.
@@ -33,10 +33,10 @@ The Responses API supports remote MCP and Secure MCP Tunnel. A separately develo
 
 ## 2. Practical plan for Termux Bridge
 
-1. Build the provider-neutral Core, device companion, secure connectivity, and ChatGPT Apps SDK/MCP adapter.
-2. Test local Core and device execution with protocol clients.
-3. If eligible web access is available, privately connect and test the MCP server through ChatGPT web.
-4. Complete security, privacy, UX, and operational release gates.
+1. Build the provider-neutral Core, device companion, secure connectivity, and OAuth-protected Streamable HTTP MCP gateway. The gateway code is now implemented; external OAuth provider configuration and hosted acceptance are still open.
+2. Test local Core and device execution with protocol clients. Current GitHub Actions run #401 passed 165 unit tests per Python 3.11–3.13 and the MCP SDK integration suite; this is not Android device validation.
+3. If an eligible Business/Enterprise/Edu web workspace is available, privately connect and test the MCP server through ChatGPT web. A ChatGPT Go account cannot use the private custom-MCP connection path described in the Help Center.
+4. Configure an external OAuth 2.1 provider that supports ChatGPT's PKCE/client-identification flow, deploy the gateway on a public HTTPS domain, and complete security, privacy, UX, and operational release gates. Draft legal pages exist but are not yet reviewed or published.
 5. Submit the finished ChatGPT app/plugin for public review.
 6. After approval/publication, install it from the Plugins Directory on the owner's ChatGPT account.
 7. Test the published app in ChatGPT web and Android separately; record plan, app version, platform, available tools, and results.
@@ -45,7 +45,7 @@ The Responses API supports remote MCP and Secure MCP Tunnel. A separately develo
 
 ## 3. What this means for the owner
 
-The owner uses ChatGPT Go on Android. The directory is documented as visible across plans, but a specific app's installation and use depend on plan and surface. Therefore the final mobile test must happen with the actual published listing on the owner's account. We cannot guarantee the result before OpenAI review and surface-specific testing.
+The owner uses ChatGPT Go on Android. The private custom-MCP path is not available on Go and custom MCP connections are web-only. The public Plugins Directory route is separate; visibility across plans does not guarantee this particular app can be installed or invoked on Go/Android. The app has not been submitted or published. The final mobile test must happen with an approved listing on the actual account.
 
 ## 4. Official sources
 
