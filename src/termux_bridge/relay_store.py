@@ -280,36 +280,42 @@ class RelayQueue:
             raise ValueError("tool_not_supported")
         scope = _SCOPE_TOOLS[tool]
         with self._lock:
-            self._prune_locked(int(self.clock()))
-            self._rate_limit(client_id, "gateway_enqueue", limit=60)
-            self._device_key(device_id)
-            allowed = self.db.execute(
-                "SELECT 1 FROM client_scopes WHERE client_id=? AND scope=? AND active=1",
-                (client_id, scope),
-            ).fetchone()
-            if not allowed:
-                raise RelayStoreError("gateway_client_scope_not_granted")
-            pending = self.db.execute(
-                """SELECT COUNT(*) FROM relay_requests
-                   WHERE device_id=? AND status IN ('queued','delivered') AND expires_at>?""",
-                (device_id, int(self.clock())),
-            ).fetchone()[0]
-            if pending >= self.max_pending_per_device:
-                raise RelayStoreError("device_queue_capacity_exceeded")
-            request = create_request(
-                device_id=device_id, client_id=client_id, scope=scope,
-                tool=tool, arguments=arguments, ttl_seconds=ttl_seconds,
-                clock=self.clock,
-            )
-            encoded = request.encode().decode("utf-8")
-            self.db.execute(
-                """INSERT INTO relay_requests(
-                    request_id,device_id,client_id,scope,envelope,status,created_at,expires_at
-                ) VALUES(?,?,?,?,?,'queued',?,?)""",
-                (request.request_id, device_id, client_id, scope, encoded,
-                 int(self.clock()), request.expires_at),
-            )
-            return request.to_dict()
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self._prune_locked(int(self.clock()))
+                self._rate_limit(client_id, "gateway_enqueue", limit=60)
+                self._device_key(device_id)
+                allowed = self.db.execute(
+                    "SELECT 1 FROM client_scopes WHERE client_id=? AND scope=? AND active=1",
+                    (client_id, scope),
+                ).fetchone()
+                if not allowed:
+                    raise RelayStoreError("gateway_client_scope_not_granted")
+                pending = self.db.execute(
+                    """SELECT COUNT(*) FROM relay_requests
+                       WHERE device_id=? AND status IN ('queued','delivered') AND expires_at>?""",
+                    (device_id, int(self.clock())),
+                ).fetchone()[0]
+                if pending >= self.max_pending_per_device:
+                    raise RelayStoreError("device_queue_capacity_exceeded")
+                request = create_request(
+                    device_id=device_id, client_id=client_id, scope=scope,
+                    tool=tool, arguments=arguments, ttl_seconds=ttl_seconds,
+                    clock=self.clock,
+                )
+                encoded = request.encode().decode("utf-8")
+                self.db.execute(
+                    """INSERT INTO relay_requests(
+                        request_id,device_id,client_id,scope,envelope,status,created_at,expires_at
+                    ) VALUES(?,?,?,?,?,'queued',?,?)""",
+                    (request.request_id, device_id, client_id, scope, encoded,
+                     int(self.clock()), request.expires_at),
+                )
+                self.db.execute("COMMIT")
+                return request.to_dict()
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
 
     def poll(self, device_id: str, body: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(body, dict) or set(body) != {
