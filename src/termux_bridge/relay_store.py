@@ -15,7 +15,7 @@ from .relay import create_request
 from .crypto import verify_es256_jwk
 from .replay_ledger import _validate_private_path
 
-_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+_ID_RE = re.compile(r"^[A-Za-z0-9._:|@+-]{1,128}$")
 _SCOPE_TOOLS = {
     "bridge.inspect": "bridge.inspect",
     "bridge.policy.preview": "bridge.policy.preview",
