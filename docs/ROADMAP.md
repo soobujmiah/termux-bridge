@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture.
 **Release direction:** Complete development, submit to the ChatGPT Plugins Directory, then install and test the published app on the owner's account.
-**Status:** Phase 1 initial code skeleton committed to `feature/phase-1-native-core`; CI and device validation pending.
+**Status:** Phase 1 discovery and a pure fail-closed policy decision layer are implemented on `feature/phase-1-native-core`; CI and device validation remain blocked/pending.
 
 ## Phase 0 — Product and integration feasibility
 
@@ -23,7 +23,7 @@
 - [x] Read-only Ternux capability/guest/display discovery probes.
 - [x] Versioned capability report shape; unknown schemas remain unverified.
 - [x] Initial unit tests authored.
-- [ ] Run CI and review results.
+- [ ] Run CI and review results; current GitHub jobs fail before exposing steps or logs.
 - [ ] Validate on the owner's actual Native Termux device.
 - [ ] Capture real Ternux schema fixtures and approve compatibility allowlist.
 
@@ -37,12 +37,16 @@
 
 ## Phase 3 — Policy, execution, and artifacts
 
-- [ ] Safe policy engine and approvals.
+- [x] Pure fail-closed policy decision engine (not connected to an executor).
+- [x] Workspace path confinement checks, traversal and symlink escape rejection, shared-storage deny rules.
+- [x] Approval-required decisions for writes, deletes, installs, network exposure and lifecycle operations.
+- [ ] Trusted approval verification and approval UX.
 - [ ] Explicit environment command adapter.
 - [ ] Scoped filesystem operations.
 - [ ] Job lifecycle, timeout, ownership, cancellation.
 - [ ] Artifact collection and controlled retrieval.
 - [ ] Audit store and secret redaction.
+- [ ] Streaming, memory-bounded subprocess output collection before any remote execution exposure.
 
 ## Phase 4 — Ternux and workload adapters
 
