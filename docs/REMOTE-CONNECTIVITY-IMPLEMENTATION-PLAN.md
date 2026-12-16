@@ -87,6 +87,13 @@ Owner-enabled Native Termux terminal / PTY sessions
 - OpenAI's gateway authentication guidance includes OAuth and OpenAI-managed client mTLS. IP allowlisting is an additional control, not a replacement for authentication.
 - Protocol and SDK versions must be pinned and tested against the exact OpenAI Apps SDK compatibility target. Do not automatically move the local stdio adapter from its pinned MCP SDK to a newer major version.
 
+Official references:
+- Apps SDK overview and app submission: https://help.openai.com/en/articles/12515353-building-with-the-apps-sdk
+- Custom MCP server availability and mobile limitation: https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+- Public MCP endpoint and Streamable HTTP submission guidance: https://developers.openai.com/plugins/build/mcp-server
+- OpenAI MCP client authentication and mTLS: https://developers.openai.com/plugins/build/auth
+- Termux:API Android Keystore implementation: https://github.com/termux/termux-api/blob/master/app/src/main/java/com/termux/api/apis/KeystoreAPI.java
+
 ## Hosting decision still required
 
 Before deployment, the owner must choose the hosting account/provider, domain, monthly budget, data region, retention period, and who operates the gateway. No infrastructure has been created and no public endpoint is running.
