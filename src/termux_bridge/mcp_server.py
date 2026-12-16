@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from .core import BridgeCore, CoreError
+from .local_config import load_policy_context
+from .native_terminal import NativeTerminalExecutor
 
 
 def create_server(*, core: BridgeCore | None = None,
@@ -75,7 +77,14 @@ def create_server(*, core: BridgeCore | None = None,
 
 
 def main() -> int:
-    server = create_server()
+    context = load_policy_context()
+    terminal = (
+        NativeTerminalExecutor(enabled=True)
+        if context.native_full_access_enabled
+        else None
+    )
+    core = BridgeCore(policy_context=context, terminal_executor=terminal)
+    server = create_server(core=core)
     # MCP stdio owns stdout. Do not print diagnostics from this process.
     server.run(transport="stdio")
     return 0
