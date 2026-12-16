@@ -213,10 +213,12 @@ class DevicePollingAgent:
             "TERMUX-BRIDGE-RESPONSE/1", response_body
         )
         try:
-            self.transport.post_json(
+            delivery = self.transport.post_json(
                 f"/v1/devices/{urllib.parse.quote(self.device_id, safe='')}/responses",
                 response_body,
             )
+            if delivery.get("accepted") is not True:
+                raise DeviceAgentError("relay_did_not_acknowledge_result")
         except Exception as exc:
             self.replay_ledger.mark_interrupted(request.request_id)
             raise DeviceAgentError("result_delivery_failed_request_not_replayed") from exc
@@ -232,7 +234,8 @@ class DevicePollingAgent:
 
     def run(self, *, interval_seconds: float = 15.0,
             stop_event: threading.Event | None = None,
-            on_result: Callable[[PollResult], None] | None = None) -> None:
+            on_result: Callable[[PollResult], None] | None = None,
+            on_error: Callable[[str], None] | None = None) -> None:
         if interval_seconds < 5 or interval_seconds > 60:
             raise ValueError("poll_interval_must_be_between_5_and_60_seconds")
         stop = stop_event or threading.Event()
@@ -242,8 +245,9 @@ class DevicePollingAgent:
                 result = self.poll_once()
                 if on_result is not None:
                     on_result(result)
-            except DeviceAgentError:
-                # Avoid tight retry loops; the CLI wrapper may log a redacted code.
-                pass
+            except DeviceAgentError as exc:
+                # Only emit stable error codes; never log request payloads or terminal output.
+                if on_error is not None:
+                    on_error(str(exc))
             remaining = max(0.0, interval_seconds - (self._clock() - started))
             stop.wait(remaining)
