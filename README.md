@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture (Decision C).
 **Release direction:** Build → verify → submit to Plugins Directory → install and test.
-**Status:** Phase 1 read-only Core and local MCP stdio adapter are implemented on a feature branch; CI, MCP Inspector, and device validation remain pending.
+**Status:** Phase 1 read-only Core, local MCP stdio adapter, and in-memory authentication primitives are implemented on a feature branch; CI, MCP Inspector, and device validation remain pending.
 
 Termux Bridge is a personal AI compute gateway for Android. Its primary purpose is to let ChatGPT, through a supported integration surface, plan and request approved work on the owner's Android device: inspect environments, edit scoped project files, run commands, build and test software, use verified CPU/GPU workloads, and return logs and artifacts.
 
@@ -43,6 +43,7 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plug
 - [Compute capabilities and evidence](docs/COMPUTE-CAPABILITIES.md)
 - [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md)
 - [Security model](docs/SECURITY.md)
+- [Authentication primitives](docs/AUTHENTICATION-PRIMITIVES.md)
 - [Safe execution policy engine](docs/POLICY-ENGINE.md)
 - [Audit and bounded execution](docs/AUDIT-AND-BOUNDED-EXECUTION.md)
 - [Provider-neutral Core API](docs/CORE-API.md)
@@ -61,7 +62,7 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md) and [Plug
 
 ## Current state
 
-The repository contains the specifications plus a Phase 1 Python package for read-only Native Termux/Ternux discovery, a fail-closed policy preview, audit helpers, and a local MCP stdio adapter on `feature/phase-1-native-core`. This is not yet a Bridge daemon, hosted ChatGPT endpoint, installer, relay, public app, or verified end-to-end ChatGPT-to-phone connection. CI jobs currently fail without retrievable step logs; hardware and MCP Inspector validation are pending.
+The repository contains the specifications plus a Phase 1 Python package for read-only Native Termux/Ternux discovery, a fail-closed policy preview, audit helpers, a local MCP stdio adapter, and in-memory authentication/replay primitives on `feature/phase-1-native-core`. This is not yet a Bridge daemon, hosted ChatGPT endpoint, installer, relay, public app, or verified end-to-end ChatGPT-to-phone connection. In-memory credentials disappear on process exit and must not be treated as production authentication. CI jobs currently fail without retrievable step logs; hardware and MCP Inspector validation are pending.
 
 ## Development rule
 
