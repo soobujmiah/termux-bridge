@@ -1,37 +1,26 @@
 # Phase 1 — Native Termux Core Foundation
 
 **Branch:** `feature/phase-1-native-core`  
-**Status:** Initial implementation skeleton committed; device validation pending.
+**Status:** Initial implementation and local MCP stdio adapter committed; CI and device validation pending.
 
 ## Scope implemented
 
-- Provider-neutral Python package skeleton using the standard library only.
-- Native host/Termux environment inspection using environment variables, platform metadata, and executable lookup through PATH.
-- Read-only Ternux adapter using only documented probes: `tx --version`, `tx manager capabilities --json`, `tx manager guests --json`, and `tx manager displays --json`.
-- Structured capability and environment report with API version.
-- Bounded subprocess runner using argv, `shell=False`, timeout, and captured output.
-- Unit tests for command boundary, Ternux schema parsing, missing executable behavior, and report shape.
-- JSON CLI: `python -m termux_bridge inspect --json`.
+- Provider-neutral Python package and read-only Native Termux/Ternux discovery.
+- Bounded subprocess runner for fixed discovery probes.
+- Fail-closed policy preview and structured audit event helpers.
+- Provider-neutral Core API with read-only inspect and policy-preview contracts.
+- Optional MCP stdio adapter mapping the Core API to two read-only tools.
+- CLI commands: `python -m termux_bridge inspect --json` and, with the optional MCP extra, `python -m termux_bridge serve-mcp`.
+- Unit tests for Core, policy, runner, audit, discovery, Ternux, and MCP adapter contracts.
 
-## Explicit non-goals in this phase
+## MCP boundary
 
-No remote listener, MCP server, relay, authentication, file read/write, general shell tool, package installation, shared-storage permission, SD-card scan, guest start/stop, display lifecycle operation, service restart, or reboot.
+The optional MCP SDK extra is pinned to `mcp==1.30.0`, matching the current OpenAI Plugins MCP server guide's Python example. Stdio is only a local MCP host integration. It is not a ChatGPT remote connection. Hosted ChatGPT integration requires Streamable HTTP, authentication, and a secure device-initiated relay; no device listener is enabled here.
 
-## Schema compatibility
+## Explicit non-goals
 
-The adapter detects a `schema_version` field but deliberately marks returned Ternux capability payloads `unverified`. A schema version's presence is not proof that Bridge understands its fields. Exact fixtures and a compatibility allowlist must be added only after reviewing real versioned output.
+No remote listener, relay, authentication, file read/write, general shell, package installation, shared-storage permission, SD-card scan, guest start/stop, display lifecycle operation, service restart, or reboot.
 
-## Local validation
+## Validation boundary
 
-On a development host with Python 3.11+:
-
-```sh
-python -m unittest discover -s tests -v
-python -m termux_bridge inspect --json
-```
-
-The test suite uses mocks for Ternux and subprocess boundaries. It does not claim that the current phone was inspected or that Ternux integration passed on hardware.
-
-## Next gate
-
-Run tests in CI and review the read-only report on the owner's Native Termux device. Compare detected Ternux output with actual documented schemas, add fixtures, and only then qualify compatibility. No mutation is needed for this gate.
+Unit tests can validate adapter mapping with an injected fake MCP server factory. A separate integration test against the pinned SDK/MCP Inspector and actual Native Termux device validation remain required. CI currently reports failed matrix jobs but its job logs are unavailable from the GitHub API, so the cause is unresolved.
