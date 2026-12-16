@@ -1,20 +1,20 @@
 # Roadmap
 
 **Product direction:** ChatGPT-first, universal architecture.
+**Release direction:** Complete development, submit to the ChatGPT Plugins Directory, then install and test the published app on the owner's account.
 **Status:** Proposed. No implementation phase is complete.
 
-## Phase 0 — Product and integration feasibility (current)
+## Phase 0 — Product and integration feasibility
 
 - [x] Establish documentation-first baseline.
 - [x] Record Decision C: ChatGPT-first UX, provider-neutral Core.
-- [x] Document current ChatGPT custom MCP web/mobile limitation and separate API route.
-- [ ] Owner reviews revised product spec, architecture, security, privacy, and acceptance tiers.
-- [ ] Validate exact ChatGPT workspace/surface eligibility available to the owner.
-- [ ] Decide whether API-agent interim validation is acceptable; do not conflate with ChatGPT app integration.
-- [ ] Select license and freeze supported Termux/Ternux versions.
-- [ ] Approve initial threat model and implementation scope.
+- [x] Record current custom MCP web-only limitation.
+- [x] Record Plugins Directory visibility and plan/surface-dependent app access.
+- [x] Owner selected post-development Plugin Directory submission and install-test route.
+- [ ] Owner approves implementation scope, threat model, and initial supported Termux/Ternux versions.
+- [ ] Select license.
 
-**Exit gate:** credible supported ChatGPT path is documented, with unsupported surfaces and fallback routes stated honestly. No runtime code before owner approval.
+**Exit gate:** Architecture has a credible path through development, private web verification where eligible, public app submission, and post-publication install testing. Direct mobile Go compatibility remains an explicit empirical test, not an assumption.
 
 ## Phase 1 — Native Termux Core foundation
 
@@ -56,19 +56,33 @@
 - [ ] Relay isolation and authorization.
 - [ ] Remote security and recovery tests.
 
-## Phase 6 — ChatGPT provider integration (primary)
+## Phase 6 — ChatGPT app integration
 
-- [ ] ChatGPT-compatible MCP adapter and auth.
-- [ ] Test on supported ChatGPT web workspace/surface.
+- [ ] ChatGPT Apps SDK/MCP adapter and authentication.
+- [ ] Private ChatGPT web testing where eligible access exists.
 - [ ] Tool discovery, approval UX, long-running jobs, artifact return.
-- [ ] Verify current App Directory submission criteria and supported surfaces.
-- [ ] Do not mark Android mobile support until officially supported and tested.
+- [ ] Verify current submission checklist and app surface support.
 
-## Phase 7 — Universal clients and public release
+## Phase 7 — Release and Plugin Directory submission
+
+- [ ] Complete production readiness and security review.
+- [ ] Privacy policy, terms, support and incident response.
+- [ ] Submit app/plugin for OpenAI review.
+- [ ] Address review feedback and obtain approval.
+- [ ] Publish and verify directory listing.
+
+## Phase 8 — Owner account install and end-to-end tests
+
+- [ ] Install published listing from Plugins Directory.
+- [ ] Test read-only tools first.
+- [ ] Test scoped execution, approvals, jobs and artifact handoff.
+- [ ] Test ChatGPT web and Android Go independently.
+- [ ] Record surface/plan availability and actual results.
+- [ ] If Android Go is unsupported, retain web path and document the platform blocker without weakening security.
+
+## Phase 9 — Universal clients and maintenance
 
 - [ ] Other MCP client adapters and interoperability.
 - [ ] Optional API-agent example clearly separated from ChatGPT app.
-- [ ] Legal privacy policy/terms.
-- [ ] Independent security review.
 - [ ] Verifiable releases, recovery and support process.
-- [ ] Provider review/approval if available.
+- [ ] Revalidate OpenAI platform behavior and security requirements on every major release.
