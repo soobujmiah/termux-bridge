@@ -219,6 +219,12 @@ class RelayQueue:
                          active=1,created_at=excluded.created_at""",
                     (client_id, device_id, now),
                 )
+                self.db.execute(
+                    """UPDATE relay_requests SET status='rejected'
+                       WHERE client_id=? AND device_id<>?
+                         AND status IN ('queued','delivered')""",
+                    (client_id, device_id),
+                )
                 for scope in sorted(set(scopes)):
                     self.db.execute(
                         """INSERT INTO client_scopes(client_id,scope,active,created_at)
@@ -477,7 +483,13 @@ class RelayQueue:
 
     def get_request(self, request_id: str) -> dict[str, Any] | None:
         with self._lock:
-            self._prune_locked(int(self.clock()))
+            now = int(self.clock())
+            self._prune_locked(now)
+            self.db.execute(
+                """UPDATE relay_requests SET status='expired'
+                   WHERE request_id=? AND status IN ('queued','delivered') AND expires_at<=?""",
+                (request_id, now),
+            )
             row = self.db.execute(
                 "SELECT device_id,client_id,status,result,expires_at FROM relay_requests WHERE request_id=?",
                 (request_id,),
