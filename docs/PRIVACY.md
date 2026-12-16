@@ -1,29 +1,31 @@
-# Privacy Policy Baseline
+# Privacy and Data Handling Baseline
 
-**Status:** Engineering baseline, not final legal policy. Legal review is required before public service launch.
+**Status:** Engineering baseline, not a final legal policy. Legal review required before public service launch.
 
 ## Data minimization
 
-Process only data required for the user's explicit request. Do not scan shared storage, SD cards, unrelated directories, or other Android apps' private data by default.
+Process only data required for an explicit request. No shared-storage, SD-card, unrelated directory, or other app-private-data scanning by default. Workspace roots are user-selected.
 
-## Local mode
+## Local-only mode
 
-In local-only mode, requests/results should remain on device and local client except where that client sends data to its own service. Bridge telemetry is off by default.
+Keep request processing and results on-device and within the local client where possible. The local AI client may independently transmit prompts/results to its own provider. Bridge telemetry is off by default.
 
-## Remote mode
+## ChatGPT and cloud AI clients
 
-Disclose exactly what traverses the relay. Potential categories include account/device pairing identifiers, authentication/session metadata, tool names and structured arguments, execution status and bounded results, and security/operational audit metadata.
+When a user invokes Bridge through ChatGPT or another cloud AI client, tool arguments, selected file contents, command output, logs, and artifacts returned to that client may be transmitted to and processed by that provider under its terms and settings. Warn before returning sensitive contents. Bridge cannot promise that cloud-client traffic remains on the phone.
 
-Avoid routing file contents through relay unless necessary. Define retention periods before launch.
+## Remote relay mode
 
-## Sensitive information
+Disclose exact categories crossing relay infrastructure, potentially including device/client identifiers, authentication/session metadata, tool names and arguments, job status, bounded output, artifact bytes when explicitly requested, and security audit metadata. Avoid routing file contents through relay unless needed. Define retention and operator access before launch.
 
-Never log passwords, tokens, private keys, pairing secrets, or unrestricted environment variables. Redact secrets from errors/output. Warn users before potentially sensitive file contents are sent to a cloud AI client.
+## Secrets and logs
+
+Never log passwords, tokens, private keys, pairing secrets, or unrestricted environment variables. Redact sensitive output. Keep credentials out of URLs and command-line arguments.
 
 ## User controls
 
-Users can inspect paired clients/devices, revoke pairing, disconnect remote access, inspect and clear locally retained job history where safe, choose local-only mode, and select workspace roots and permission mode.
+Provide local-only mode, pairing inspection/revocation, remote disconnect, workspace selection, permission modes, job history controls, and explicit artifact sharing.
 
-## Public release requirements
+## Public launch requirements
 
-Replace this baseline with a complete policy identifying operator/contact, data categories, purposes, legal basis where applicable, processors, retention, security, user rights, international transfers, and deletion procedures.
+Replace this baseline with a complete legal policy naming operator/contact, data categories, purposes, processors, retention, security, user rights, deletion procedures, and cross-border transfers.
