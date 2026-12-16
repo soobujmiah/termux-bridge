@@ -162,6 +162,19 @@ class RelayBrokerTests(unittest.TestCase):
         with self.assertRaises(RelayBrokerError):
             global_limited.enqueue(second, authenticated_client_id="client")
 
+
+    def test_client_revocation_requires_owner_approval_and_cancels_inflight(self):
+        req = self.request()
+        self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+        self.broker.next_request(self.identity, self.lease.lease_id)
+        with self.assertRaises(RelayBrokerError):
+            self.broker.revoke_client("phone-a", "chatgpt-app", owner_approved=False)
+        self.broker.revoke_client("phone-a", "chatgpt-app", owner_approved=True)
+        self.assertEqual(self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app"),
+                         {"ok": False, "error": "client_revoked"})
+        with self.assertRaises(RelayBrokerError):
+            self.broker.complete(self.identity, self.lease.lease_id, req.request_id, {"ok": True})
+
     def test_heartbeat_renews_lease(self):
         self.clock.now += 8
         renewed = self.broker.heartbeat(self.identity, self.lease.lease_id)
