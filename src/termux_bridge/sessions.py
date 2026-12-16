@@ -6,6 +6,7 @@ available only behind the device-local Native Full Access grant.
 from __future__ import annotations
 
 import errno
+import fcntl
 import os
 import pty
 import select
@@ -15,6 +16,7 @@ import signal
 import subprocess
 import threading
 import time
+import termios
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,6 +49,12 @@ class SessionOutput:
     output_truncated: bool
     status: str
     exit_code: int | None
+
+
+
+def _attach_controlling_terminal() -> None:
+    """Attach the already-mapped PTY slave as the child's controlling terminal."""
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
 class NativeSessionManager:
@@ -149,6 +157,7 @@ class NativeSessionManager:
                     close_fds=True,
                     env=None,
                     start_new_session=True,
+                    preexec_fn=_attach_controlling_terminal,
                 )
             except Exception:
                 os.close(master_fd)
