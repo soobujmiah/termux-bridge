@@ -20,21 +20,23 @@ Provider authentication, MCP connection, App Directory approval, relay identity,
 - Relay routes only; it cannot grant capabilities.
 
 ### Filesystem
-- Deny shared storage and SD-card access by default.
-- Require explicit workspace roots and canonicalize paths.
+- Structured filesystem tools deny shared storage and SD-card access by default.
+- Safe mode requires explicit workspace roots and canonicalizes paths.
+- Native Full Access follows the Termux app UID's actual filesystem permissions. If the owner previously granted Termux shared-storage access, arbitrary shell commands may use it; Bridge must not scan it implicitly and should access it only when explicitly requested.
 - Reject traversal and symlinks escaping approved roots.
 - No directory-wide discovery unless requested.
 - Never access other Android apps' private data.
 
 ### Execution
-- Structured executable plus argv; no untrusted shell-string concatenation.
-- Explicit environment, cwd, timeout, output cap, resource quotas and process ownership.
+- Structured executable plus argv is the default execution model.
+- Optional Native Full Access is a broad local owner grant that deliberately interprets shell text as commands under the Termux app UID. It must remain disabled by default and must not be exposed to an untrusted remote client.
+- Bound command size, timeout, stdout/stderr output and process-group cleanup. Persistent PTY sessions, long-running jobs and resource quotas remain future work.
 - Never kill by broad process-name matching.
 - Cancel only Bridge-created jobs/process groups.
 - No root, su/sudo, privilege escalation, Android permission bypass, or sandbox escape.
 
 ### Approval
-Require device-owner approval for destructive writes, dependency installs, network exposure, operations outside preapproved workspace rules, high-resource workloads, and service/guest/display lifecycle changes. Approval must identify exact action, target, environment, scope, and expected side effects.
+Structured Bridge operations must require device-owner approval for destructive writes, dependency installs, network exposure, high-resource workloads, and service/guest/display lifecycle changes. Approval must identify exact action, target, environment, scope, and expected side effects. Native Full Access is an explicit blanket local grant, not command-by-command approval: arbitrary shell commands can perform equivalent actions and bypass structured-operation approval gates. Do not claim otherwise.
 
 ### Prompt-injection resistance
 Treat all model-supplied arguments, repository files, terminal output, remote tool descriptions, and relay payloads as untrusted data. Tool output must never modify policy or silently authorize a second action. Require a new policy decision for every follow-on tool call.
@@ -44,7 +46,7 @@ Record timestamp, request/job ID, client, tool, environment, policy decision, ap
 
 ## Permission modes
 
-Safe, Auto, Full Access, and Emergency Lock are policy presets—not blanket grants. Full Access remains limited to selected workspaces and supported capabilities, never root or arbitrary Android app data.
+Safe, Auto, Full Access, and Emergency Lock are policy modes. Safe is the default. Native Full Access requires an exact local CLI confirmation and permits shell commands across Termux-accessible userland. It does not grant root, bypass Android's app sandbox, or access another app's private data. Emergency Lock denies all calls.
 
 ## Dependency installation
 
