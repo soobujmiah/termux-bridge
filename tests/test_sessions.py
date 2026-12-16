@@ -34,7 +34,7 @@ class NativeSessionManagerTests(unittest.TestCase):
             manager = self.make_manager(default_cwd=directory)
             session = manager.start()
             try:
-                manager.write(session.session_id, "cd /\nexport BRIDGE_SESSION_TEST=alive\n")
+                manager.write(session.session_id, "export BRIDGE_SESSION_TEST=alive\n")
                 manager.write(session.session_id, "printf 'cwd=%s value=%s\\n' \"$PWD\" \"$BRIDGE_SESSION_TEST\"\n")
                 output = self.read_until(manager, session.session_id, "value=alive")
                 self.assertIn(f"cwd={directory}", output)
