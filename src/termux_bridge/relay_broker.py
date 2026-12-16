@@ -14,6 +14,7 @@ DEFAULT_LEASE_SECONDS = 45
 MAX_LEASE_SECONDS = 300
 MAX_PENDING_PER_DEVICE = 32
 MAX_COMPLETED_RESPONSES = 128
+MAX_RESPONSE_BYTES = 1_048_576
 _ALLOWED_SCOPES = frozenset({"bridge.inspect", "bridge.policy.preview"})
 
 
@@ -126,6 +127,14 @@ class RelayBroker:
             raise RelayBrokerError("invalid_request")
         if request.client_id != authenticated_client_id:
             raise RelayBrokerError("client_identity_mismatch")
+        if (not request.device_id or len(request.device_id) > 128
+                or not request.client_id or len(request.client_id) > 128
+                or request.tool not in _ALLOWED_SCOPES or request.scope != request.tool):
+            raise RelayBrokerError("invalid_request_identity_or_scope")
+        try:
+            request.encode()
+        except RelayProtocolError as exc:
+            raise RelayBrokerError("invalid_request_envelope") from exc
         with self._lock:
             state = self._active_state_locked(DeviceIdentity(request.device_id, True))
             scopes = state.authorized_clients.get(authenticated_client_id, frozenset())
@@ -167,7 +176,15 @@ class RelayBroker:
             raise RelayBrokerError("response_must_be_object")
         try:
             _validate_json_value(response)
-        except RelayProtocolError as exc:
+            import json
+            encoded_response = json.dumps(
+                response, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+            ).encode("utf-8")
+            if len(encoded_response) > MAX_RESPONSE_BYTES:
+                raise RelayBrokerError("response_too_large")
+        except (RelayProtocolError, TypeError, ValueError) as exc:
+            if isinstance(exc, RelayBrokerError):
+                raise
             raise RelayBrokerError("invalid_response") from exc
         with self._lock:
             state = self._active_state_locked(identity)
