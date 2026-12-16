@@ -1,6 +1,6 @@
 import unittest
 
-from termux_bridge.relay import create_request
+from termux_bridge.relay import RelayRequest, create_request
 from termux_bridge.relay_broker import DeviceIdentity, RelayBroker, RelayBrokerError
 
 
@@ -89,6 +89,20 @@ class RelayBrokerTests(unittest.TestCase):
         self.broker.unregister_device(self.identity, self.lease.lease_id)
         self.assertEqual(self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app"),
                          {"ok": False, "error": "device_disconnected"})
+
+    def test_broker_revalidates_request_object_scope(self):
+        forged = RelayRequest("id", "phone-a", 1000, 1030, "chatgpt-app",
+                              "filesystem.write", "bridge.inspect", "nonce", {})
+        with self.assertRaises(RelayBrokerError):
+            self.broker.enqueue(forged, authenticated_client_id="chatgpt-app")
+
+    def test_response_size_is_bounded(self):
+        req = self.request()
+        self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+        self.broker.next_request(self.identity, self.lease.lease_id)
+        oversized = {"items": ["x" * 50000 for _ in range(22)]}
+        with self.assertRaises(RelayBrokerError):
+            self.broker.complete(self.identity, self.lease.lease_id, req.request_id, oversized)
 
     def test_heartbeat_renews_lease(self):
         self.clock.now += 8
