@@ -121,3 +121,87 @@ class ReplayGuard:
                 raise AuthenticationError("replay_guard_capacity_exceeded")
             self._seen[key] = now + self._ttl_seconds
             return True
+
+
+@dataclass(frozen=True)
+class PairingCode:
+    code: str
+    expires_at: int
+
+
+@dataclass
+class _PairingRecord:
+    code_digest: bytes
+    expires_at: int
+    scopes: tuple[str, ...]
+
+
+class PairingCodeStore:
+    """Owner-issued, short-lived, single-use pairing codes (in-memory only).
+
+    Calling issue() is the owner-approval boundary and must only be reachable
+    from a trusted local UI/CLI action. Never expose issue() as a remote tool.
+    """
+
+    def __init__(self, credentials: InMemoryCredentialStore, *,
+                 clock: Callable[[], float] = time.time,
+                 code_factory: Callable[[], str] | None = None,
+                 max_pending: int = 32):
+        if max_pending < 1:
+            raise ValueError("max_pending must be positive")
+        self._credentials = credentials
+        self._clock = clock
+        self._code_factory = code_factory or (lambda: secrets.token_urlsafe(32))
+        self._max_pending = max_pending
+        self._pending: dict[str, _PairingRecord] = {}
+        self._lock = threading.Lock()
+
+    def issue(self, scopes: tuple[str, ...], ttl_seconds: int = 120) -> PairingCode:
+        if not scopes or any(not scope or len(scope) > 128 for scope in scopes):
+            raise ValueError("at least one valid scope is required")
+        if ttl_seconds < 30 or ttl_seconds > 300:
+            raise ValueError("pairing code lifetime must be between 30 and 300 seconds")
+        code = self._code_factory()
+        if not code or len(code) < 32:
+            raise ValueError("code factory must return at least 32 characters")
+        expires_at = int(self._clock()) + ttl_seconds
+        digest = hashlib.sha256(code.encode("utf-8")).digest()
+        with self._lock:
+            now = int(self._clock())
+            self._pending = {
+                key: record for key, record in self._pending.items()
+                if record.expires_at > now
+            }
+            if len(self._pending) >= self._max_pending:
+                raise AuthenticationError("pairing_capacity_exceeded")
+            if any(hmac.compare_digest(record.code_digest, digest)
+                   for record in self._pending.values()):
+                raise AuthenticationError("pairing_code_collision")
+            self._pending[secrets.token_urlsafe(12)] = _PairingRecord(
+                digest, expires_at, tuple(sorted(set(scopes)))
+            )
+        return PairingCode(code, expires_at)
+
+    def consume(self, code: str, client_id: str,
+                ttl_seconds: int = 3600) -> ClientCredential:
+        if not isinstance(code, str) or not code or not client_id:
+            raise AuthenticationError("pairing_code_invalid_or_expired")
+        digest = hashlib.sha256(code.encode("utf-8")).digest()
+        with self._lock:
+            now = int(self._clock())
+            self._pending = {
+                key: record for key, record in self._pending.items()
+                if record.expires_at > now
+            }
+            matched_key = None
+            matched_record = None
+            for key, record in self._pending.items():
+                if hmac.compare_digest(record.code_digest, digest):
+                    matched_key, matched_record = key, record
+                    break
+            if matched_key is None or matched_record is None:
+                raise AuthenticationError("pairing_code_invalid_or_expired")
+            del self._pending[matched_key]
+        # Consume before issuing credentials: a failed issuance cannot replay
+        # the pairing code. The caller must request a fresh owner-approved code.
+        return self._credentials.issue(client_id, matched_record.scopes, ttl_seconds)
