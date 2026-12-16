@@ -24,7 +24,7 @@ def _parse_json_payload(stdout: str) -> tuple[dict[str, Any] | None, str | None]
     if not isinstance(value, dict):
         return None, "json_root_not_object"
     schema_version = value.get("schema_version")
-    if not isinstance(schema_version, (str, int)):
+    if isinstance(schema_version, bool) or not isinstance(schema_version, (str, int)):
         return None, "schema_version_missing"
     return value, None
 
