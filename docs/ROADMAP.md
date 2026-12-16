@@ -67,8 +67,9 @@
 - [x] Owner-issued, short-lived, single-use pairing-code primitive (not a pairing UX or remote endpoint).
 - [ ] Owner-approved pairing UX and secure credential persistence.
 - [ ] Per-request authentication middleware and request binding.
-- [ ] Device-initiated outbound channel.
-- [ ] Relay isolation and authorization.
+- [x] Document device-initiated outbound relay trust boundaries and protocol proposal (`docs/REMOTE-RELAY-PROTOCOL.md`; design only).
+- [ ] Implement device-initiated outbound channel.
+- [ ] Implement relay isolation and authorization.
 - [ ] Remote security, concurrency, and recovery tests.
 
 ## Phase 6 — ChatGPT app integration
