@@ -84,7 +84,7 @@ The feature branch includes:
 
 GitHub Actions run #288 passed 134 unit tests on Python 3.11, 3.12, and 3.13, plus all three real MCP SDK stdio integration tests. This is Ubuntu CI evidence only. Android PTY behavior, actual Termux:API keystore support, and the reported hardware-backed status must still be verified on the owner's phone.
 
-The outbound HTTPS device polling agent, durable device/client grants, relay queue, OAuth JWT resource verifier, and Streamable HTTP MCP gateway are implemented. GitHub Actions run #393 passed 165 unit tests on Python 3.11–3.13 and the MCP SDK integration suite. External OAuth provider configuration, real Android validation, hosting, and ChatGPT account acceptance remain open. There is no public MCP endpoint, device-initiated relay client, durable pairing service, production authentication middleware, or ChatGPT-to-phone connection. The in-memory authentication and relay broker prototypes are not safe to expose publicly. MCP Inspector validation and independent security review remain pending.
+The outbound HTTPS device polling agent, durable device/client grants, relay queue, OAuth JWT resource verifier, and Streamable HTTP MCP gateway are implemented. GitHub Actions run #397 passed 165 unit tests on Python 3.11–3.13 and the MCP SDK integration suite. External OAuth provider configuration, real Android validation, hosting, and ChatGPT account acceptance remain open. There is no public MCP endpoint, device-initiated relay client, durable pairing service, production authentication middleware, or ChatGPT-to-phone connection. The in-memory authentication and relay broker prototypes are not safe to expose publicly. MCP Inspector validation and independent security review remain pending.
 
 ## Development rule
 
