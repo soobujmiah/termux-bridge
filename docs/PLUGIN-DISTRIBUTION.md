@@ -1,41 +1,62 @@
-# ChatGPT App, Plugin, and Distribution Strategy
+# ChatGPT Plugin / Apps SDK Distribution and Release Strategy
 
-**Status:** Strategy only. Provider requirements and availability must be rechecked before each release.
+**Status:** Required post-development release path; no app has been submitted or approved.
 
 ## Product priority
 
-ChatGPT is the primary user experience. An App/Plugin integration is one connection and distribution mechanism—not the product's purpose. Bridge Core remains provider-neutral and can serve other compatible clients through adapters.
+ChatGPT is the primary user experience. A Plugin Directory listing is the intended installation and distribution path after development. It is not the product's purpose: the actual product is the Android compute gateway. Bridge Core remains provider-neutral and can serve other compatible clients.
 
-## Current ChatGPT integration reality (checked 2026-12-16)
+## Current platform facts (checked 2026-12-16)
 
-OpenAI's current Help Center says:
-- custom MCP server connections and full MCP support are available on ChatGPT Business and Enterprise/Edu on ChatGPT web;
-- custom MCP servers cannot be connected on mobile ("web only");
-- a custom server must be reachable through a public HTTPS MCP endpoint or supported Secure MCP Tunnel;
-- workspace roles and permissions govern who can create, test, and publish custom connections;
-- App Directory submissions are accepted through the Apps SDK flow, but submission/approval and client-surface availability are provider-controlled.
+- OpenAI's Help Center says the Plugins Directory is visible across ChatGPT plans.
+- Installing or invoking a specific plugin/app depends on plan, workspace, role, supported surface, region, and the app's underlying capabilities.
+- Custom MCP server connections/full MCP support are documented for Business and Enterprise/Edu on ChatGPT web; custom MCP servers cannot be connected directly on mobile ("web only").
+- Apps SDK apps use MCP and can be submitted for review and publication. Publication is subject to OpenAI's review and current developer requirements.
+- A public listing is not a guarantee that the app's tool capabilities are available in the Android app or on ChatGPT Go.
 
-A public directory listing is not a workaround or guarantee of Android mobile custom-MCP access. Verify every target surface independently.
+## Release tracks
 
-## Integration tracks
+### Track 1 — Development and private verification
+1. Build Bridge Core and device Companion.
+2. Implement the ChatGPT Apps SDK/MCP adapter and production authentication.
+3. Validate local Core/protocol behavior.
+4. If eligible workspace access is available, connect the remote MCP endpoint privately in ChatGPT web and test it.
+5. Do not require the owner to buy a higher plan just to complete local Core development; record private ChatGPT web testing as a separately gated capability.
 
-### Track A — Direct ChatGPT integration (primary)
-Build a ChatGPT-compatible MCP provider adapter, tool descriptions, auth, approval-aware behavior, and onboarding. Validate first on an eligible ChatGPT web workspace. Keep mobile availability marked unsupported until OpenAI explicitly documents and testing confirms it.
+### Track 2 — Public Plugin Directory submission (owner's preferred fallback)
+After the product is implemented and release gates pass:
+1. Prepare the Apps SDK app package and production MCP endpoint.
+2. Complete security review, privacy policy, terms, support/contact, data handling disclosures, and tool side-effect descriptions.
+3. Verify OAuth/authentication, pairing, revocation, uptime, rate limits, logging redaction, and incident response.
+4. Prepare demo/test instructions, screenshots or other materials required by the current submission workflow.
+5. Submit through the current OpenAI developer app submission process.
+6. Wait for review; address feedback and resubmit if required.
+7. Do not claim approval or availability until the official status confirms it.
 
-### Track B — OpenAI API agent (interim, separate)
-Responses API supports remote MCP and Secure MCP Tunnel. A project-owned API agent can use Bridge tools and prove the phone-compute workflow. This is a separate application, requires API credentials, and incurs API billing independently of a ChatGPT subscription. It is not direct tool access from the user's regular ChatGPT Android conversation.
+### Track 3 — Install and test the published app
+After approval and listing:
+1. Open the Plugins Directory in the owner's ChatGPT account.
+2. Find the published Termux Bridge listing and inspect plan/surface requirements.
+3. Install/connect it and complete its authentication/pairing flow.
+4. Start a new chat and invoke the plugin using its listed name or tools menu.
+5. Run read-only status/capability checks first.
+6. Test a harmless scoped filesystem read and a controlled command in an approved workspace.
+7. Test approval prompts, cancellation, job output, and artifact retrieval.
+8. Repeat on ChatGPT Android (Go account) and ChatGPT web separately.
+9. Record whether the listing is visible, installable, invocable, and whether each tool works on each surface.
 
-### Track C — Other MCP clients (universal)
-Local stdio clients and compatible remote clients validate provider neutrality and interoperability. They are not substitutes for the primary ChatGPT acceptance gate.
+If the published app cannot be installed or invoked on Android Go, classify it as a plan/surface availability limitation. Do not weaken device security or expose a raw shell to work around it.
 
-## Distribution checklist
+## Other integration routes
 
-Before submission: verify current Apps SDK and App Directory requirements; confirm supported surfaces; publish privacy policy and terms; review tool side effects; verify authentication and revocation; complete security testing; provide clear pairing/disconnect UX; and record approval status. Never claim submission or approval before it occurs.
+- **Private custom MCP:** useful for web development/testing on eligible Business and Enterprise/Edu workspaces; not direct mobile custom-MCP access.
+- **OpenAI API agent:** optional separate application, with separate API billing. It can validate end-to-end device execution but is not equivalent to the owner's ChatGPT app workflow.
+- **Other MCP clients:** useful for universal interoperability, not a substitute for published ChatGPT app testing.
 
 ## Hosting choices
 
-- Maintained relay: easier onboarding, but creates availability, security, cost, and privacy obligations.
-- Self-hosted relay/tunnel: more owner control, more operational burden.
-- Local-only MCP: simplest privacy model, limited to compatible local clients.
+- Maintained relay: easier onboarding but creates uptime, security, cost, and privacy responsibilities.
+- Self-hosted relay/tunnel: more owner control and more operational burden.
+- Local-only MCP: smallest remote attack surface, but limited to compatible local clients.
 
-Device-side policy remains authoritative in every model. Never expose a raw shell.
+The Android device initiates outbound connectivity. Device-side authorization remains authoritative in every model. Never expose a raw shell or unauthenticated listener.
