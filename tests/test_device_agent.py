@@ -189,7 +189,7 @@ class DevicePollingAgentTests(unittest.TestCase):
             store.register_device(device_id, public_jwk)
             store.grant_client("client-a", ["bridge.inspect"])
             envelope = store.enqueue(
-                device_id="device-a", client_id="client-a",
+                device_id=device_id, client_id="client-a",
                 tool="bridge.inspect", arguments={},
             )
             grants = DurableClientGrantStore(root / "device.sqlite3", clock=lambda: 1000)
