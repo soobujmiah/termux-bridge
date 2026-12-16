@@ -1,6 +1,6 @@
 # Installation and Deployment Model
 
-**Status:** Proposed workflow. No installer, package, relay, or release artifact exists.
+**Status:** Device-local CLI controls and local MCP stdio are implemented on the feature branch. No Android device installation or real-device validation has been performed.
 
 ## Device target
 
@@ -17,7 +17,7 @@
 5. Obtain explicit owner approval.
 6. Install Bridge Core in Native Termux from a verifiable release.
 7. Run self-test and local MCP protocol checks.
-8. Keep the local configuration in Safe mode by default. If the owner deliberately wants full Native Termux shell access, run `termux-bridge enable-native-full-access` locally and type the confirmation phrase. Revoke it with `termux-bridge disable-native-full-access`.
+8. Keep the local configuration in Safe mode by default. If the owner deliberately wants full Native Termux shell access, run `termux-bridge enable-native-full-access` locally and type the confirmation phrase. Revoke it with `termux-bridge disable-native-full-access`. The local MCP server reads this owner-only configuration at startup and conditionally advertises `bridge.terminal.execute`.
 9. Configure provider adapter/remote connectivity only after the ChatGPT integration feasibility gate is passed and user chooses the supported route.
 9. Pair device and client explicitly; begin in Safe mode.
 
