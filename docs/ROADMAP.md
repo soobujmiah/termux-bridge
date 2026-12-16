@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture.
 **Release direction:** Complete development, submit to the ChatGPT Plugins Directory, then install and test the published app on the owner's account.
-**Status:** Phase 1 discovery and a pure fail-closed policy decision layer are implemented on `feature/phase-1-native-core`; CI and device validation remain blocked/pending.
+**Status:** Phase 1 Core and local MCP stdio adapter implemented on `feature/phase-1-native-core`; CI, MCP Inspector, and device validation remain pending.
 
 ## Phase 0 — Product and integration feasibility
 
@@ -18,22 +18,25 @@
 
 ## Phase 1 — Native Termux Core foundation
 
-- [x] Python package skeleton and standard-library-only initial dependency policy.
-- [x] Read-only Native Termux detection.
-- [x] Read-only Ternux capability/guest/display discovery probes.
-- [x] Versioned capability report shape; unknown schemas remain unverified.
-- [x] Initial unit tests authored.
-- [ ] Run CI and review results; current GitHub jobs fail before exposing steps or logs.
+- [x] Python package skeleton and standard-library-only core.
+- [x] Read-only Native Termux detection and Ternux probes.
+- [x] Structured capability report; unknown schemas remain unverified.
+- [x] Bounded fixed-probe subprocess runner.
+- [x] Fail-closed policy preview and audit event helpers.
+- [x] Provider-neutral Core API.
+- [x] Optional MCP stdio adapter with read-only tools.
+- [ ] Diagnose GitHub Actions failures; current jobs fail without retrievable step logs.
 - [ ] Validate on the owner's actual Native Termux device.
 - [ ] Capture real Ternux schema fixtures and approve compatibility allowlist.
+- [ ] Validate MCP stdio using pinned SDK and MCP Inspector.
 
 ## Phase 2 — Local Core and MCP
 
-- [x] Initial provider-neutral Core API facade with structured errors and JSON schemas.
-- [ ] MCP stdio transport using a maintained SDK and verified current protocol revision.
-- [x] Read-only discovery and policy-preview tool contracts (in-process only).
-- [ ] Structured errors and bounded output.
-- [ ] Local interoperability tests (protocol only).
+- [x] Provider-neutral Core API facade with structured errors and JSON schemas.
+- [x] MCP stdio adapter using the official Python SDK version shown in OpenAI's current Plugins MCP guide.
+- [x] Read-only discovery and policy-preview tool contracts.
+- [ ] MCP Inspector protocol interoperability test.
+- [ ] Hosted Streamable HTTP adapter, authentication, and device-initiated relay design.
 
 ## Phase 3 — Policy, execution, and artifacts
 
@@ -46,7 +49,8 @@
 - [ ] Job lifecycle, timeout, ownership, cancellation.
 - [ ] Artifact collection and controlled retrieval.
 - [x] Structured audit event model and common secret-redaction helpers (not yet persisted or tamper-evident).
-- [x] Streaming, memory-bounded stdout/stderr collection for fixed discovery probes.\n- [ ] Process-group ownership, descendant cleanup, and resource quotas before general execution.
+- [x] Streaming, memory-bounded stdout/stderr collection for fixed discovery probes.
+- [ ] Process-group ownership, descendant cleanup, and resource quotas before general execution.
 
 ## Phase 4 — Ternux and workload adapters
 
@@ -65,7 +69,7 @@
 
 ## Phase 6 — ChatGPT app integration
 
-- [ ] ChatGPT Apps SDK/MCP adapter and authentication.
+- [ ] Hosted Streamable HTTP MCP adapter and authentication.
 - [ ] Private ChatGPT web testing where eligible access exists.
 - [ ] Tool discovery, approval UX, long-running jobs, artifact return.
 - [ ] Verify current submission checklist and app surface support.
