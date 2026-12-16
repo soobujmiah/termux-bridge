@@ -64,6 +64,7 @@
 ## Phase 5 — Secure remote connectivity
 
 - [x] Initial in-memory credential, scope, expiry, revocation, and bounded nonce replay primitives.
+- [x] Owner-issued, short-lived, single-use pairing-code primitive (not a pairing UX or remote endpoint).
 - [ ] Owner-approved pairing UX and secure credential persistence.
 - [ ] Per-request authentication middleware and request binding.
 - [ ] Device-initiated outbound channel.
