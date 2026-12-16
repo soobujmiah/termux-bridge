@@ -29,7 +29,7 @@
 - [x] GitHub Actions CI: compile and 79 discovered unit tests pass on Python 3.11, 3.12, and 3.13 (one optional-SDK test skipped in the base matrix).\n- [x] Real MCP SDK 1.30.0 stdio subprocess integration test passes in a dedicated CI job.
 - [x] Implement owner-controlled local Full Access configuration (Safe remains default).
 - [x] Implement bounded non-interactive Native Termux shell executor and conditional Core/MCP tool registration.
-- [ ] Validate on the owner's actual Native Termux device.
+- [x] Add owner-controlled local Full Access config with private permissions; Safe mode remains default.\n- [x] Add bounded non-interactive Native Termux shell executor and conditional Core/MCP terminal tool.\n- [ ] Validate on the owner's actual Native Termux device.
 - [ ] Capture real Ternux schema fixtures and approve compatibility allowlist.
 - [ ] Validate MCP stdio using pinned SDK and MCP Inspector.
 
@@ -37,7 +37,7 @@
 
 - [x] Provider-neutral Core API facade with structured errors and JSON schemas.
 - [x] MCP stdio adapter using the official Python SDK version shown in OpenAI's current Plugins MCP guide.
-- [x] Read-only discovery and policy-preview tool contracts.
+- [x] Read-only discovery and policy-preview tool contracts, plus locally owner-enabled Native Termux terminal execution.
 - [x] Real MCP SDK stdio interoperability test (separate subprocess; list tools and call policy preview).\n- [ ] MCP Inspector protocol interoperability test.
 - [ ] Hosted Streamable HTTP adapter, authentication middleware, and device-initiated relay design.
 
