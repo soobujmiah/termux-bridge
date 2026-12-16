@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture.
 **Release direction:** Complete development, submit to the ChatGPT Plugins Directory, then install and test the published app on the owner's account.
-**Status:** Phase 1 Core and local MCP stdio adapter implemented on `feature/phase-1-native-core`; CI, MCP Inspector, and device validation remain pending.
+**Status:** Phase 1 Core, local MCP stdio adapter, and in-memory auth primitives implemented on `feature/phase-1-native-core`; CI, SDK/Inspector, and device validation remain pending.
 
 ## Phase 0 — Product and integration feasibility
 
@@ -25,6 +25,7 @@
 - [x] Fail-closed policy preview and audit event helpers.
 - [x] Provider-neutral Core API.
 - [x] Optional MCP stdio adapter with read-only tools.
+- [x] In-memory client credential, scope, expiry, revocation, and replay-guard primitives (not production auth).
 - [ ] Diagnose GitHub Actions failures; current jobs fail without retrievable step logs.
 - [ ] Validate on the owner's actual Native Termux device.
 - [ ] Capture real Ternux schema fixtures and approve compatibility allowlist.
@@ -36,7 +37,7 @@
 - [x] MCP stdio adapter using the official Python SDK version shown in OpenAI's current Plugins MCP guide.
 - [x] Read-only discovery and policy-preview tool contracts.
 - [ ] MCP Inspector protocol interoperability test.
-- [ ] Hosted Streamable HTTP adapter, authentication, and device-initiated relay design.
+- [ ] Hosted Streamable HTTP adapter, authentication middleware, and device-initiated relay design.
 
 ## Phase 3 — Policy, execution, and artifacts
 
@@ -62,10 +63,12 @@
 
 ## Phase 5 — Secure remote connectivity
 
-- [ ] Pairing, identity, revocation, replay protection.
+- [x] Initial in-memory credential, scope, expiry, revocation, and bounded nonce replay primitives.
+- [ ] Owner-approved pairing UX and secure credential persistence.
+- [ ] Per-request authentication middleware and request binding.
 - [ ] Device-initiated outbound channel.
 - [ ] Relay isolation and authorization.
-- [ ] Remote security and recovery tests.
+- [ ] Remote security, concurrency, and recovery tests.
 
 ## Phase 6 — ChatGPT app integration
 
