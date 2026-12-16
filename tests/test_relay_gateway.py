@@ -25,7 +25,7 @@ class RelayStoreTests(unittest.TestCase):
             clock=lambda: self.now[0],
         )
         self.store.register_device(DEVICE_ID, JWK)
-        self.store.grant_client("client-a", ["bridge.inspect"])
+        self.store.grant_client("client-a", ["bridge.inspect"], device_id=DEVICE_ID)
 
     def tearDown(self):
         self.store.close()
@@ -130,7 +130,7 @@ class RelayStoreTests(unittest.TestCase):
         )
         try:
             small.register_device(DEVICE_ID, JWK)
-            small.grant_client("client-a", ["bridge.inspect"])
+            small.grant_client("client-a", ["bridge.inspect"], device_id=DEVICE_ID)
             small.enqueue(device_id=DEVICE_ID, client_id="client-a",
                           tool="bridge.inspect", arguments={})
             with self.assertRaisesRegex(RelayStoreError, "capacity"):
@@ -183,7 +183,7 @@ class RelayAsgiTests(unittest.TestCase):
                 self.assertEqual(status, 201)
                 status, _ = await invoke(
                     "/v1/admin/clients",
-                    payload={"client_id": "client-a", "scopes": ["bridge.inspect"]},
+                    payload={"client_id": "client-a", "device_id": DEVICE_ID, "scopes": ["bridge.inspect"]},
                     token="a" * 32,
                 )
                 self.assertEqual(status, 201)
