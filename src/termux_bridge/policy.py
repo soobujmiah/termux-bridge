@@ -1,7 +1,7 @@
-"""Pure, fail-closed authorization decisions; this module never executes operations."""
+"""Fail-closed device-side policy decisions; this module never executes operations."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
@@ -31,6 +31,8 @@ class PolicyContext:
     mode: PermissionMode = PermissionMode.SAFE
     workspace_roots: tuple[str, ...] = ()
     allowed_environments: tuple[str, ...] = ("native",)
+    # This flag must come from device-local owner configuration, never tool input.
+    native_full_access_enabled: bool = False
 
 
 @dataclass(frozen=True)
@@ -48,7 +50,7 @@ class PolicyDecision:
     canonical_path: str | None = None
 
 
-# These are Android shared/public storage locations, not approved workspaces.
+# Android shared/public storage is outside the default native-userland grant.
 _PROTECTED_ROOTS = tuple(Path(value) for value in (
     "/sdcard",
     "/storage",
@@ -90,11 +92,22 @@ def _workspace_path(raw_path: str, roots: tuple[str, ...]) -> Path | None:
     return None
 
 
-class PolicyEngine:
-    """Evaluate a request against explicit environment and workspace boundaries.
+def _native_full_access(context: PolicyContext, environment: str) -> bool:
+    return (
+        context.mode == PermissionMode.FULL_ACCESS
+        and context.native_full_access_enabled is True
+        and environment == "native"
+    )
 
-    Approval-gated operations remain denied here. A future trusted approval
-    service must verify an exact, scoped approval before any executor is added.
+
+class PolicyEngine:
+    """Evaluate an operation against owner-selected mode and environment.
+
+    The native full-access flag is a local owner grant. It is deliberately not
+    accepted as part of any tool schema. A shell grant is broad: shell commands
+    can perform any operation available to the Termux app UID, so this profile
+    must not be exposed to an untrusted remote client without a real approval
+    and authentication layer.
     """
 
     def evaluate(self, context: PolicyContext, request: PolicyRequest) -> PolicyDecision:
@@ -104,19 +117,38 @@ class PolicyEngine:
         if not request.environment or request.environment not in context.allowed_environments:
             return PolicyDecision(False, False, "environment_not_explicitly_allowed")
 
+        full_native = _native_full_access(context, request.environment)
+
         if request.operation == Operation.INSPECT:
             return PolicyDecision(True, False, "read_only_inspection_allowed")
 
-        if request.operation in (Operation.READ, Operation.LIST):
+        if request.operation in (Operation.READ, Operation.LIST, Operation.WRITE):
             if request.target_path is None:
-                return PolicyDecision(False, False, "workspace_path_required")
-            path = _workspace_path(request.target_path, context.workspace_roots)
+                return PolicyDecision(False, False, "absolute_path_required")
+            path = _canonical_path(request.target_path)
             if path is None:
+                return PolicyDecision(False, False, "invalid_absolute_path")
+            if _is_protected(path):
+                return PolicyDecision(False, False, "android_shared_storage_not_granted")
+            if full_native:
+                return PolicyDecision(
+                    True, False, "native_full_access_filesystem", str(path)
+                )
+            if request.operation == Operation.WRITE:
+                return PolicyDecision(False, True, "explicit_owner_approval_required")
+            workspace_path = _workspace_path(request.target_path, context.workspace_roots)
+            if workspace_path is None:
                 return PolicyDecision(False, False, "path_outside_approved_workspace")
-            return PolicyDecision(True, False, "read_only_workspace_access", str(path))
+            return PolicyDecision(
+                True, False, "read_only_workspace_access", str(workspace_path)
+            )
+
+        if request.operation == Operation.EXECUTE:
+            if full_native:
+                return PolicyDecision(True, False, "native_full_terminal_enabled")
+            return PolicyDecision(False, False, "native_full_terminal_not_enabled")
 
         if request.operation in (
-            Operation.WRITE,
             Operation.DELETE,
             Operation.PACKAGE_INSTALL,
             Operation.NETWORK_EXPOSE,
@@ -124,8 +156,5 @@ class PolicyEngine:
             Operation.REBOOT,
         ):
             return PolicyDecision(False, True, "explicit_owner_approval_required")
-
-        if request.operation == Operation.EXECUTE:
-            return PolicyDecision(False, False, "general_execution_not_implemented")
 
         return PolicyDecision(False, False, "operation_not_supported")
