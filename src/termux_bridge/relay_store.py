@@ -122,6 +122,11 @@ class RelayQueue:
         if (public_jwk.get("kty") != "EC" or public_jwk.get("crv") != "P-256"
                 or public_jwk.get("alg") != "ES256" or public_jwk.get("use") != "sig"):
             raise ValueError("public_jwk_algorithm_invalid")
+        if (not isinstance(public_jwk.get("x"), str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{43}", public_jwk["x"])
+                or not isinstance(public_jwk.get("y"), str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{43}", public_jwk["y"])):
+            raise ValueError("public_jwk_coordinates_invalid")
         try:
             x = base64.urlsafe_b64decode(public_jwk["x"] + "=" * (-len(public_jwk["x"]) % 4))
             y = base64.urlsafe_b64decode(public_jwk["y"] + "=" * (-len(public_jwk["y"]) % 4))
