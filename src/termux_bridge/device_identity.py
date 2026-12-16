@@ -108,6 +108,10 @@ class TermuxKeystore:
                 process.wait(timeout=1.0)
             except subprocess.TimeoutExpired:
                 pass
+            if writer is not None:
+                writer.join(timeout=1.0)
+            stdout_reader.join(timeout=1.0)
+            stderr_reader.join(timeout=1.0)
             raise TermuxKeystoreError("termux_keystore_timeout") from exc
         if writer is not None:
             writer.join(timeout=0.5)
