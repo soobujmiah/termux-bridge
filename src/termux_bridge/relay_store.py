@@ -1,0 +1,355 @@
+"""Durable relay queue and device registry used by the internal ASGI service."""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Any, Callable
+
+from .relay import create_request
+
+_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+_SCOPE_TOOLS = {
+    "bridge.inspect": "bridge.inspect",
+    "bridge.policy.preview": "bridge.policy.preview",
+    "bridge.terminal.execute": "bridge.terminal.execute",
+    "bridge.terminal.session.start": "bridge.terminal.session.start",
+    "bridge.terminal.session.write": "bridge.terminal.session.write",
+    "bridge.terminal.session.read": "bridge.terminal.session.read",
+    "bridge.terminal.session.close": "bridge.terminal.session.close",
+    "bridge.terminal.session.list": "bridge.terminal.session.list",
+}
+
+
+class RelayStoreError(RuntimeError):
+    """Relay persistence or authorization failure."""
+
+
+class RelayQueue:
+    def __init__(
+        self,
+        path: str | Path,
+        *,
+        signature_verifier: Callable[[dict[str, str], bytes, bytes], bool],
+        clock: Callable[[], float] = time.time,
+        max_pending_per_device: int = 64,
+        max_result_bytes: int = 262144,
+    ):
+        self.path = Path(path)
+        if not self.path.is_absolute():
+            raise ValueError("relay_database_path_must_be_absolute")
+        if max_pending_per_device < 1 or max_result_bytes < 1024:
+            raise ValueError("relay_queue_limits_invalid")
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self.path.is_symlink():
+            raise PermissionError("relay_database_must_not_be_symlink")
+        self.path.parent.chmod(0o700)
+        self.signature_verifier = signature_verifier
+        self.clock = clock
+        self.max_pending_per_device = max_pending_per_device
+        self.max_result_bytes = max_result_bytes
+        self._lock = threading.RLock()
+        try:
+            self.db = sqlite3.connect(
+                str(self.path), timeout=5, isolation_level=None, check_same_thread=False
+            )
+            self.db.execute("PRAGMA journal_mode=WAL")
+            self.db.execute("PRAGMA synchronous=FULL")
+            self.db.execute("PRAGMA busy_timeout=5000")
+            self.db.executescript("""
+                CREATE TABLE IF NOT EXISTS devices(
+                    device_id TEXT PRIMARY KEY,
+                    public_jwk TEXT NOT NULL,
+                    active INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    last_seen INTEGER
+                );
+                CREATE TABLE IF NOT EXISTS client_scopes(
+                    client_id TEXT NOT NULL,
+                    scope TEXT NOT NULL,
+                    active INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY(client_id,scope)
+                );
+                CREATE TABLE IF NOT EXISTS device_nonces(
+                    device_id TEXT NOT NULL,
+                    nonce TEXT NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    PRIMARY KEY(device_id,nonce)
+                );
+                CREATE TABLE IF NOT EXISTS relay_requests(
+                    request_id TEXT PRIMARY KEY,
+                    device_id TEXT NOT NULL,
+                    client_id TEXT NOT NULL,
+                    scope TEXT NOT NULL,
+                    envelope TEXT NOT NULL,
+                    status TEXT NOT NULL CHECK(status IN
+                      ('queued','delivered','completed','rejected','expired')),
+                    created_at INTEGER NOT NULL,
+                    expires_at INTEGER NOT NULL,
+                    delivered_at INTEGER,
+                    result TEXT
+                );
+                CREATE INDEX IF NOT EXISTS relay_queue_idx
+                  ON relay_requests(device_id,status,created_at);
+            """)
+            self.db.execute("PRAGMA foreign_keys=ON")
+            self.path.chmod(0o600)
+        except sqlite3.Error as exc:
+            raise RelayStoreError("relay_database_open_failed") from exc
+
+    @staticmethod
+    def validate_device(device_id: str, public_jwk: dict[str, str]) -> None:
+        if not isinstance(device_id, str) or not _ID_RE.fullmatch(device_id):
+            raise ValueError("device_id_invalid")
+        if not isinstance(public_jwk, dict) or set(public_jwk) != {
+            "kty", "crv", "x", "y", "alg", "use"
+        }:
+            raise ValueError("public_jwk_invalid")
+        if (public_jwk.get("kty") != "EC" or public_jwk.get("crv") != "P-256"
+                or public_jwk.get("alg") != "ES256" or public_jwk.get("use") != "sig"):
+            raise ValueError("public_jwk_algorithm_invalid")
+
+    def register_device(self, device_id: str, public_jwk: dict[str, str]) -> None:
+        self.validate_device(device_id, public_jwk)
+        encoded = json.dumps(public_jwk, sort_keys=True, separators=(",", ":"))
+        with self._lock:
+            self.db.execute(
+                """INSERT INTO devices(device_id,public_jwk,active,created_at)
+                   VALUES(?,?,1,?)
+                   ON CONFLICT(device_id) DO UPDATE SET
+                     public_jwk=excluded.public_jwk,active=1""",
+                (device_id, encoded, int(self.clock())),
+            )
+
+    def revoke_device(self, device_id: str) -> bool:
+        with self._lock:
+            cur = self.db.execute(
+                "UPDATE devices SET active=0 WHERE device_id=? AND active=1",
+                (device_id,),
+            )
+            if cur.rowcount:
+                self.db.execute(
+                    """UPDATE relay_requests SET status='rejected'
+                       WHERE device_id=? AND status IN ('queued','delivered')""",
+                    (device_id,),
+                )
+            return cur.rowcount == 1
+
+    def grant_client(self, client_id: str, scopes: list[str]) -> None:
+        if not isinstance(client_id, str) or not _ID_RE.fullmatch(client_id):
+            raise ValueError("client_id_invalid")
+        if not isinstance(scopes, list) or not scopes:
+            raise ValueError("client_scopes_required")
+        if any(scope not in _SCOPE_TOOLS for scope in scopes):
+            raise ValueError("client_scope_invalid")
+        now = int(self.clock())
+        with self._lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self.db.execute(
+                    "UPDATE client_scopes SET active=0 WHERE client_id=?",
+                    (client_id,),
+                )
+                for scope in sorted(set(scopes)):
+                    self.db.execute(
+                        """INSERT INTO client_scopes(client_id,scope,active,created_at)
+                           VALUES(?,?,1,?)
+                           ON CONFLICT(client_id,scope) DO UPDATE SET
+                             active=1,created_at=excluded.created_at""",
+                        (client_id, scope, now),
+                    )
+                self.db.execute("COMMIT")
+            except sqlite3.Error:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def revoke_client(self, client_id: str) -> bool:
+        with self._lock:
+            cur = self.db.execute(
+                "UPDATE client_scopes SET active=0 WHERE client_id=? AND active=1",
+                (client_id,),
+            )
+            if cur.rowcount:
+                self.db.execute(
+                    """UPDATE relay_requests SET status='rejected'
+                       WHERE client_id=? AND status IN ('queued','delivered')""",
+                    (client_id,),
+                )
+            return cur.rowcount > 0
+
+    def _device_key(self, device_id: str) -> dict[str, str]:
+        row = self.db.execute(
+            "SELECT public_jwk FROM devices WHERE device_id=? AND active=1",
+            (device_id,),
+        ).fetchone()
+        if row is None:
+            raise RelayStoreError("device_not_registered_or_revoked")
+        return json.loads(row[0])
+
+    def _accept_nonce(self, device_id: str, nonce: str, now: int) -> None:
+        if not isinstance(nonce, str) or not nonce or len(nonce) > 128:
+            raise RelayStoreError("device_nonce_invalid")
+        self.db.execute("DELETE FROM device_nonces WHERE expires_at < ?", (now,))
+        try:
+            self.db.execute(
+                "INSERT INTO device_nonces(device_id,nonce,expires_at) VALUES(?,?,?)",
+                (device_id, nonce, now + 300),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise RelayStoreError("device_nonce_replayed") from exc
+
+    def authenticate_device(self, device_id: str, body: dict[str, Any],
+                            purpose: str) -> dict[str, str]:
+        if not isinstance(body, dict) or not isinstance(body.get("signature"), str):
+            raise RelayStoreError("device_proof_invalid")
+        jwk = self._device_key(device_id)
+        signature = body["signature"]
+        import base64
+        try:
+            signature_bytes = base64.b64decode(signature, validate=True)
+        except (ValueError, TypeError) as exc:
+            raise RelayStoreError("device_signature_encoding_invalid") from exc
+        signed = {key: value for key, value in body.items() if key != "signature"}
+        message = purpose.encode("ascii") + b"\n" + json.dumps(
+            signed, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+        ).encode("utf-8")
+        if not self.signature_verifier(jwk, message, signature_bytes):
+            raise RelayStoreError("device_signature_invalid")
+        now = int(self.clock())
+        issued_at = body.get("issued_at")
+        if type(issued_at) is not int or abs(now - issued_at) > 30:
+            raise RelayStoreError("device_proof_expired")
+        with self._lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self._accept_nonce(device_id, body.get("nonce"), now)
+                self.db.execute(
+                    "UPDATE devices SET last_seen=? WHERE device_id=?",
+                    (now, device_id),
+                )
+                self.db.execute("COMMIT")
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+        return jwk
+
+    def enqueue(self, *, device_id: str, client_id: str, tool: str,
+                arguments: dict[str, Any], ttl_seconds: int = 60) -> dict[str, Any]:
+        if tool not in _SCOPE_TOOLS:
+            raise ValueError("tool_not_supported")
+        scope = _SCOPE_TOOLS[tool]
+        with self._lock:
+            self._device_key(device_id)
+            allowed = self.db.execute(
+                "SELECT 1 FROM client_scopes WHERE client_id=? AND scope=? AND active=1",
+                (client_id, scope),
+            ).fetchone()
+            if not allowed:
+                raise RelayStoreError("gateway_client_scope_not_granted")
+            pending = self.db.execute(
+                """SELECT COUNT(*) FROM relay_requests
+                   WHERE device_id=? AND status IN ('queued','delivered') AND expires_at>?""",
+                (device_id, int(self.clock())),
+            ).fetchone()[0]
+            if pending >= self.max_pending_per_device:
+                raise RelayStoreError("device_queue_capacity_exceeded")
+            request = create_request(
+                device_id=device_id, client_id=client_id, scope=scope,
+                tool=tool, arguments=arguments, ttl_seconds=ttl_seconds,
+                clock=self.clock,
+            )
+            encoded = request.encode().decode("utf-8")
+            self.db.execute(
+                """INSERT INTO relay_requests(
+                    request_id,device_id,client_id,scope,envelope,status,created_at,expires_at
+                ) VALUES(?,?,?,?,?,'queued',?,?)""",
+                (request.request_id, device_id, client_id, scope, encoded,
+                 int(self.clock()), request.expires_at),
+            )
+            return request.to_dict()
+
+    def poll(self, device_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        if body.get("device_id") != device_id:
+            raise RelayStoreError("wrong_device")
+        self.authenticate_device(device_id, body, "TERMUX-BRIDGE-POLL/1")
+        now = int(self.clock())
+        with self._lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self.db.execute(
+                    "UPDATE relay_requests SET status='expired' WHERE device_id=? AND status IN ('queued','delivered') AND expires_at<=?",
+                    (device_id, now),
+                )
+                row = self.db.execute(
+                    """SELECT request_id,envelope FROM relay_requests
+                       WHERE device_id=? AND status='queued' AND expires_at>?
+                       ORDER BY created_at LIMIT 1""",
+                    (device_id, now),
+                ).fetchone()
+                if row is None:
+                    self.db.execute("COMMIT")
+                    return {"request": None}
+                self.db.execute(
+                    "UPDATE relay_requests SET status='delivered',delivered_at=? WHERE request_id=? AND status='queued'",
+                    (now, row[0]),
+                )
+                self.db.execute("COMMIT")
+                return {"request": json.loads(row[1])}
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def accept_response(self, device_id: str, body: dict[str, Any]) -> dict[str, bool]:
+        if body.get("device_id") != device_id:
+            raise RelayStoreError("wrong_device")
+        self.authenticate_device(device_id, body, "TERMUX-BRIDGE-RESPONSE/1")
+        required = {
+            "protocol", "device_id", "client_id", "request_id", "issued_at",
+            "nonce", "status", "result", "signature",
+        }
+        if set(body) != required or body.get("protocol") != "termux-bridge-response/1":
+            raise RelayStoreError("response_fields_invalid")
+        if body["status"] not in {"completed", "rejected", "interrupted"}:
+            raise RelayStoreError("response_status_invalid")
+        encoded = json.dumps(
+            body["result"], sort_keys=True, separators=(",", ":"),
+            ensure_ascii=True, allow_nan=False,
+        )
+        if len(encoded.encode("utf-8")) > self.max_result_bytes:
+            raise RelayStoreError("response_result_too_large")
+        with self._lock:
+            row = self.db.execute(
+                """SELECT client_id,status FROM relay_requests
+                   WHERE request_id=? AND device_id=?""",
+                (body["request_id"], device_id),
+            ).fetchone()
+            if row is None or row[0] != body["client_id"] or row[1] != "delivered":
+                raise RelayStoreError("response_request_mismatch")
+            self.db.execute(
+                """UPDATE relay_requests SET status=?,result=?
+                   WHERE request_id=? AND status='delivered'""",
+                (body["status"], encoded, body["request_id"]),
+            )
+        return {"accepted": True}
+
+    def get_request(self, request_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self.db.execute(
+                "SELECT device_id,client_id,status,result,expires_at FROM relay_requests WHERE request_id=?",
+                (request_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "device_id": row[0], "client_id": row[1], "status": row[2],
+            "result": json.loads(row[3]) if row[3] is not None else None,
+            "expires_at": row[4],
+        }
+
+    def close(self) -> None:
+        with self._lock:
+            self.db.close()
