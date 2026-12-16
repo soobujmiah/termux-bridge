@@ -29,9 +29,9 @@
 
 ## Phase 2 — Local Core and MCP
 
-- [ ] Provider-neutral Core API.
-- [ ] Local MCP stdio transport.
-- [ ] Read-only status/capability tools.
+- [x] Initial provider-neutral Core API facade with structured errors and JSON schemas.
+- [ ] MCP stdio transport using a maintained SDK and verified current protocol revision.
+- [x] Read-only discovery and policy-preview tool contracts (in-process only).
 - [ ] Structured errors and bounded output.
 - [ ] Local interoperability tests (protocol only).
 
