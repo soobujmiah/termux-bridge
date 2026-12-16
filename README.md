@@ -52,6 +52,7 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md), [Plugin 
 - [Android Keystore device identity](docs/DEVICE-IDENTITY.md)
 - [Durable replay ledger](docs/DURABLE-REPLAY-LEDGER.md)
 - [Internal HTTPS relay service](docs/INTERNAL-RELAY-SERVICE.md)
+- [OAuth-protected ChatGPT MCP gateway](docs/INTERNAL-RELAY-SERVICE.md#chatgpt-facing-mcp-gateway)
 - [Remote connectivity implementation plan](docs/REMOTE-CONNECTIVITY-IMPLEMENTATION-PLAN.md)
 - [Safe execution policy engine](docs/POLICY-ENGINE.md)
 - [Audit and bounded execution](docs/AUDIT-AND-BOUNDED-EXECUTION.md)
@@ -80,7 +81,7 @@ The feature branch includes:
 
 GitHub Actions run #288 passed 134 unit tests on Python 3.11, 3.12, and 3.13, plus all three real MCP SDK stdio integration tests. This is Ubuntu CI evidence only. Android PTY behavior, actual Termux:API keystore support, and the reported hardware-backed status must still be verified on the owner's phone.
 
-The outbound HTTPS device polling agent, local owner grants, internal relay API, and durable relay queue are implemented. The ChatGPT-facing OAuth/MCP gateway and Android device validation remain open. There is no public MCP endpoint, device-initiated relay client, durable pairing service, production authentication middleware, or ChatGPT-to-phone connection. The in-memory authentication and relay broker prototypes are not safe to expose publicly. MCP Inspector validation and independent security review remain pending.
+The outbound HTTPS device polling agent, local owner grants, durable relay queue, OAuth JWT resource verifier, and Streamable HTTP MCP gateway are implemented. External OAuth provider configuration, real Android validation, hosting, and ChatGPT account acceptance remain open. There is no public MCP endpoint, device-initiated relay client, durable pairing service, production authentication middleware, or ChatGPT-to-phone connection. The in-memory authentication and relay broker prototypes are not safe to expose publicly. MCP Inspector validation and independent security review remain pending.
 
 ## Development rule
 
