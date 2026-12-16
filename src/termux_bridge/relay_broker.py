@@ -14,6 +14,7 @@ DEFAULT_LEASE_SECONDS = 45
 MAX_LEASE_SECONDS = 300
 MAX_PENDING_PER_DEVICE = 32
 MAX_COMPLETED_RESPONSES = 128
+_ALLOWED_SCOPES = frozenset({"bridge.inspect", "bridge.policy.preview"})
 
 
 class RelayBrokerError(RuntimeError):
@@ -48,12 +49,11 @@ class _Pending:
 
 
 class RelayBroker:
-    """Bounded, in-memory request router. It does not authenticate network peers.
+    """Bounded in-memory router; it does not authenticate network peers.
 
-    Callers MUST construct DeviceIdentity only after verifying the device's
-    cryptographic proof and MUST pass an authenticated client identity from
-    the gateway. owner_approved is a trusted local-owner decision, not a
-    caller-controlled HTTP field.
+    DeviceIdentity must be constructed only after cryptographic proof has been
+    verified by the transport. owner_approved must originate from a trusted
+    local-owner action, never from an untrusted HTTP/MCP request parameter.
     """
 
     def __init__(self, *, clock: Callable[[], float] = time.time,
@@ -70,15 +70,13 @@ class RelayBroker:
         self._devices: dict[str, _DeviceState] = {}
         self._pending: dict[str, _Pending] = {}
         self._responses: dict[str, dict[str, Any]] = {}
+        self._response_owners: dict[str, str] = {}
 
     def register_device(self, identity: DeviceIdentity, *, owner_approved: bool) -> DeviceLease:
-        if not isinstance(identity, DeviceIdentity) or not identity.proof_verified:
-            raise RelayBrokerError("device_identity_not_verified")
+        self._validate_identity(identity)
         if not owner_approved:
             raise RelayBrokerError("owner_approval_required")
         device_id = identity.device_id
-        if not isinstance(device_id, str) or not device_id or len(device_id) > 128:
-            raise RelayBrokerError("invalid_device_id")
         with self._lock:
             self._drop_device_locked(device_id, "device_reregistered")
             lease = DeviceLease(device_id, secrets.token_urlsafe(24),
@@ -89,8 +87,7 @@ class RelayBroker:
     def heartbeat(self, identity: DeviceIdentity, lease_id: str) -> DeviceLease:
         with self._lock:
             state = self._active_state_locked(identity)
-            if not secrets.compare_digest(state.lease.lease_id, lease_id):
-                raise RelayBrokerError("invalid_lease")
+            self._check_lease(state, lease_id)
             renewed = DeviceLease(state.lease.device_id, state.lease.lease_id,
                                   int(self._clock()) + self._lease_seconds)
             state.lease = renewed
@@ -100,10 +97,9 @@ class RelayBroker:
                      owner_approved: bool) -> None:
         if not owner_approved:
             raise RelayBrokerError("owner_approval_required")
-        if not client_id or len(client_id) > 128 or not scopes:
+        if not isinstance(client_id, str) or not client_id or len(client_id) > 128:
             raise RelayBrokerError("invalid_client_grant")
-        allowed = {"bridge.inspect", "bridge.policy.preview"}
-        if not scopes <= allowed:
+        if not isinstance(scopes, set) or not scopes or not scopes <= _ALLOWED_SCOPES:
             raise RelayBrokerError("unsupported_scope")
         with self._lock:
             state = self._active_state_locked(DeviceIdentity(device_id, True))
@@ -122,7 +118,8 @@ class RelayBroker:
                         state.queue.remove(request_id)
                     except ValueError:
                         pass
-                    self._responses[request_id] = {"ok": False, "error": "client_revoked"}
+                    self._store_response_locked(request_id, client_id,
+                                                {"ok": False, "error": "client_revoked"})
 
     def enqueue(self, request: RelayRequest, *, authenticated_client_id: str) -> str:
         if not isinstance(request, RelayRequest):
@@ -136,7 +133,10 @@ class RelayBroker:
                 raise RelayBrokerError("client_scope_not_granted")
             if request.expires_at <= int(self._clock()):
                 raise RelayBrokerError("request_expired")
-            if len(state.queue) >= self._max_pending:
+            pending_for_device = sum(
+                item.request.device_id == request.device_id for item in self._pending.values()
+            )
+            if pending_for_device >= self._max_pending:
                 raise RelayBrokerError("device_queue_full")
             if request.request_id in self._pending or request.request_id in self._responses:
                 raise RelayBrokerError("duplicate_request_id")
@@ -147,8 +147,7 @@ class RelayBroker:
     def next_request(self, identity: DeviceIdentity, lease_id: str) -> RelayRequest | None:
         with self._lock:
             state = self._active_state_locked(identity)
-            if not secrets.compare_digest(state.lease.lease_id, lease_id):
-                raise RelayBrokerError("invalid_lease")
+            self._check_lease(state, lease_id)
             while state.queue:
                 request_id = state.queue.popleft()
                 pending = self._pending.get(request_id)
@@ -156,7 +155,8 @@ class RelayBroker:
                     continue
                 if pending.request.expires_at <= int(self._clock()):
                     self._pending.pop(request_id, None)
-                    self._responses[request_id] = {"ok": False, "error": "request_expired"}
+                    self._store_response_locked(request_id, pending.request.client_id,
+                                                {"ok": False, "error": "request_expired"})
                     continue
                 return pending.request
             return None
@@ -171,28 +171,25 @@ class RelayBroker:
             raise RelayBrokerError("invalid_response") from exc
         with self._lock:
             state = self._active_state_locked(identity)
-            if not secrets.compare_digest(state.lease.lease_id, lease_id):
-                raise RelayBrokerError("invalid_lease")
+            self._check_lease(state, lease_id)
             pending = self._pending.get(request_id)
             if pending is None or pending.request.device_id != identity.device_id:
                 raise RelayBrokerError("unknown_pending_request")
             if pending.request.expires_at <= int(self._clock()):
                 self._pending.pop(request_id, None)
-                self._responses[request_id] = {"ok": False, "error": "request_expired"}
+                self._store_response_locked(request_id, pending.request.client_id,
+                                            {"ok": False, "error": "request_expired"})
                 raise RelayBrokerError("request_expired")
             self._pending.pop(request_id, None)
-            self._responses[request_id] = response
-            self._trim_responses_locked()
+            self._store_response_locked(request_id, pending.request.client_id, response)
 
     def take_response(self, request_id: str, *, authenticated_client_id: str) -> dict[str, Any] | None:
         with self._lock:
-            pending = self._pending.get(request_id)
-            if pending is not None and pending.request.client_id != authenticated_client_id:
-                raise RelayBrokerError("client_identity_mismatch")
-            # Completed responses retain their original client binding separately
-            # until consumed, preventing cross-client response disclosure.
             owner = self._response_owners.get(request_id)
             if owner is not None and owner != authenticated_client_id:
+                raise RelayBrokerError("client_identity_mismatch")
+            pending = self._pending.get(request_id)
+            if pending is not None and pending.request.client_id != authenticated_client_id:
                 raise RelayBrokerError("client_identity_mismatch")
             result = self._responses.pop(request_id, None)
             self._response_owners.pop(request_id, None)
@@ -201,13 +198,17 @@ class RelayBroker:
     def unregister_device(self, identity: DeviceIdentity, lease_id: str) -> None:
         with self._lock:
             state = self._active_state_locked(identity)
-            if not secrets.compare_digest(state.lease.lease_id, lease_id):
-                raise RelayBrokerError("invalid_lease")
+            self._check_lease(state, lease_id)
             self._drop_device_locked(identity.device_id, "device_disconnected")
 
-    def _active_state_locked(self, identity: DeviceIdentity) -> _DeviceState:
-        if not isinstance(identity, DeviceIdentity) or not identity.proof_verified:
+    def _validate_identity(self, identity: DeviceIdentity) -> None:
+        if (not isinstance(identity, DeviceIdentity) or not identity.proof_verified
+                or not isinstance(identity.device_id, str) or not identity.device_id
+                or len(identity.device_id) > 128):
             raise RelayBrokerError("device_identity_not_verified")
+
+    def _active_state_locked(self, identity: DeviceIdentity) -> _DeviceState:
+        self._validate_identity(identity)
         state = self._devices.get(identity.device_id)
         if state is None:
             raise RelayBrokerError("device_not_connected")
@@ -216,21 +217,30 @@ class RelayBroker:
             raise RelayBrokerError("device_lease_expired")
         return state
 
-    def _drop_device_locked(self, device_id: str, reason: str) -> None:
-        state = self._devices.pop(device_id, None)
-        if state is None:
-            return
-        for request_id in list(state.queue):
-            pending = self._pending.pop(request_id, None)
-            if pending is not None:
-                self._responses[request_id] = {"ok": False, "error": reason}
-                self._response_owners[request_id] = pending.request.client_id
+    @staticmethod
+    def _check_lease(state: _DeviceState, lease_id: str) -> None:
+        if not isinstance(lease_id, str) or not secrets.compare_digest(state.lease.lease_id, lease_id):
+            raise RelayBrokerError("invalid_lease")
+
+    def _store_response_locked(self, request_id: str, client_id: str,
+                               response: dict[str, Any]) -> None:
+        self._responses[request_id] = response
+        self._response_owners[request_id] = client_id
         self._trim_responses_locked()
+
+    def _drop_device_locked(self, device_id: str, reason: str) -> None:
+        self._devices.pop(device_id, None)
+        # Include in-flight requests already dequeued by the device, not only
+        # requests still waiting in the queue.
+        for request_id, pending in list(self._pending.items()):
+            if pending.request.device_id == device_id:
+                self._pending.pop(request_id, None)
+                self._store_response_locked(
+                    request_id, pending.request.client_id, {"ok": False, "error": reason}
+                )
 
     def _trim_responses_locked(self) -> None:
         while len(self._responses) > MAX_COMPLETED_RESPONSES:
             oldest = next(iter(self._responses))
             self._responses.pop(oldest, None)
             self._response_owners.pop(oldest, None)
-
-    _response_owners: dict[str, str] = {}
