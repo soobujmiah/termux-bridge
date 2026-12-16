@@ -104,6 +104,22 @@ class RelayBrokerTests(unittest.TestCase):
         with self.assertRaises(RelayBrokerError):
             self.broker.complete(self.identity, self.lease.lease_id, req.request_id, oversized)
 
+
+    def test_request_id_cannot_be_replayed_after_response_consumed(self):
+        req = self.request()
+        self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+        self.broker.next_request(self.identity, self.lease.lease_id)
+        self.broker.complete(self.identity, self.lease.lease_id, req.request_id, {"ok": True})
+        self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app")
+        with self.assertRaises(RelayBrokerError):
+            self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+
+    def test_broker_rejects_expired_or_malformed_request_envelopes(self):
+        expired = self.request()
+        self.clock.now += 61
+        with self.assertRaises(RelayBrokerError):
+            self.broker.enqueue(expired, authenticated_client_id="chatgpt-app")
+
     def test_heartbeat_renews_lease(self):
         self.clock.now += 8
         renewed = self.broker.heartbeat(self.identity, self.lease.lease_id)
