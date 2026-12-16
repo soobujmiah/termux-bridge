@@ -1,44 +1,41 @@
 # MCP Interface and Provider Adapter Contract
 
-**Status:** Proposed API. Tool names/schemas are not implemented and must not be treated as available.
+**Status:** Initial local stdio adapter implemented. The hosted ChatGPT adapter and remote endpoint are not implemented.
 
 ## Design rule
 
 MCP is the primary interoperability boundary, not the whole product. The device Core owns capabilities, policy, jobs, and audit. Provider adapters expose those capabilities in the form supported by each AI surface. ChatGPT is the primary product target; other MCP clients are secondary interoperability targets.
 
-## Transport profiles
+## Implemented transport profile
 
-- **Local stdio:** Core protocol development, diagnostics, and compatible local-client testing. Not sufficient to prove the ChatGPT-first product experience.
-- **Remote MCP:** authenticated HTTP MCP endpoint where the provider supports it.
-- **Secure tunnel:** supported tunnel for private/local servers where the provider offers it.
-- **Relay channel:** optional device-initiated outbound session for phone reachability; separate from MCP transport and independently authenticated.
+- **Local stdio:** implemented through the optional official Python MCP SDK extra. Exposes only `bridge_inspect` and `bridge_policy_preview`. Suitable for local MCP host/Inspector testing, not a direct connection from the ChatGPT Android app.
+- **Remote Streamable HTTP:** required for a hosted ChatGPT MCP app, not implemented yet.
+- **Device-initiated relay/tunnel:** required to reach the Android process without opening a public listener on the phone; not implemented.
+- **Secure tunnel:** may be used only where the provider officially supports it and after identity/policy boundaries are verified.
 
 Never expose a raw device shell or unauthenticated listener.
 
-## Proposed tool groups
+## Current tools
 
-| Tool | Purpose | Default risk |
+| Tool | Purpose | State |
 |---|---|---|
-| bridge_status | Version, mode, pairing and health | Read |
-| bridge_capabilities | Evidence-backed capability list | Read |
-| environment_list | Detected environments | Read |
-| environment_inspect | Inspect named environment | Read |
-| workspace_list | List configured workspace roots | Read |
-| filesystem_read | Read inside approved roots | Scoped read |
-| filesystem_write | Write inside approved roots | Approval |
-| terminal_run | Run argv in explicit environment | Approval |
-| job_get | Inspect Bridge-owned job | Read |
-| job_cancel | Cancel Bridge-owned job | Mutating |
-| dependency_plan | Prepare install plan | Read |
-| dependency_install | Apply approved plan | High risk |
-| artifact_get | Retrieve Bridge-produced artifact | Scoped read |
-| audit_recent | Read redacted audit events | Read |
-
-Expose only a small read-only subset first. Names are provisional.
+| bridge_inspect | Read-only Native Termux/Ternux discovery | Implemented |
+| bridge_policy_preview | Preview a fail-closed policy decision | Implemented |
+| bridge_status | Version, mode, pairing and health | Planned |
+| bridge_capabilities | Evidence-backed capability list | Planned |
+| environment_list | Detected environments | Planned |
+| workspace_list | List configured workspace roots | Planned |
+| filesystem_read | Read inside approved roots | Planned |
+| filesystem_write | Write inside approved roots | Approval-gated, not implemented |
+| terminal_run | Run argv in explicit environment | Approval-gated, not implemented |
+| job_get / job_cancel | Inspect/cancel Bridge-owned jobs | Planned |
+| dependency_plan / dependency_install | Plan and apply approved installs | Not implemented |
+| artifact_get | Retrieve Bridge-produced artifact | Planned |
+| audit_recent | Read redacted audit events | Planned |
 
 ## Command contract
 
-A command request includes explicit environment, non-empty argv array, optional cwd inside an approved workspace, bounded timeout, bounded output limit, and a short purpose. Shell mode, if ever added, is a separate high-risk capability.
+A future command request includes explicit environment, non-empty argv array, optional cwd inside an approved workspace, bounded timeout, bounded output limit, and a short purpose. Shell mode, if ever added, is a separate high-risk capability.
 
 ## Job and artifact model
 
