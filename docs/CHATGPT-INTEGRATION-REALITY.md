@@ -3,38 +3,57 @@
 **Research checked:** 2026-12-16  
 **Purpose:** Record platform constraints that materially affect Termux Bridge feasibility. Recheck official documentation before each release.
 
-## Current documented support
+## 1. Three different connection paths
 
-OpenAI Help Center's "Connecting custom MCP servers in ChatGPT" states:
+### A. Private custom MCP connection
+
+OpenAI's current Help Center states:
 - Custom MCP server connections/full MCP support are available for Business and Enterprise/Edu customers on ChatGPT web.
 - Custom MCP servers cannot be connected on mobile ("No - web only").
-- ChatGPT connects to a public HTTPS MCP endpoint or a supported Secure MCP Tunnel.
-- Workspace roles, permissions, authentication, and publishing controls apply.
+- A custom server is connected through a public HTTPS MCP endpoint or supported Secure MCP Tunnel.
+- Workspace roles and permissions control who can create, test, and publish private custom connections.
 
-This means the user's ChatGPT Android/Go app cannot currently be treated as a supported custom-MCP host. A local MCP process, SSH server, or open phone port does not automatically register tools in ChatGPT. Tool availability is controlled by the ChatGPT product surface and its configured integrations.
+This is the private development/test route. It is suitable for testing Bridge on an eligible web workspace, but it is not available as a direct custom-MCP connection in the ChatGPT Android app.
 
-## Apps SDK and directory
+### B. Public Plugin Directory app
 
-The Apps SDK uses MCP to build ChatGPT apps and supports submission to the App Directory. Submission acceptance and individual feature availability remain provider-controlled. A public listing is not evidence that custom MCP can be connected from Android mobile. Check surface-specific support before promising availability.
+OpenAI's current Help Center says the Plugins Directory is visible across ChatGPT plans, while installing and invoking a specific plugin/app depends on plan, workspace, role, surface, region, and the included app's capabilities. Apps are now discoverable through the Plugins Directory; older "App Directory" wording may still appear in developer submission material.
 
-## Separate OpenAI API path
+This gives Termux Bridge a second route: finish the product, satisfy security/privacy/reliability requirements, submit the ChatGPT app/plugin for review, and—only after approval and publication—install it from the directory and test it on the owner's account.
 
-OpenAI's Responses API supports remote MCP servers and Secure MCP Tunnel for private/local MCP services. This enables a separately developed API-powered agent to call Bridge tools. It requires API credentials and incurs API usage costs separately from ChatGPT subscription access. It is not the same as adding tools to an ordinary ChatGPT Android conversation.
+Important distinction:
+- Directory visibility does not guarantee that this specific app can be connected or invoked on every plan or surface.
+- Public listing does not override the explicit "custom MCP servers: web only" limitation.
+- A published Apps SDK app may have different surface support from a private custom MCP connection; this must be verified with the actual published app.
+- Do not claim Android Go support until the published app is visible, installable, and its tools successfully execute from the ChatGPT Android app.
 
-## Bridge strategy
+### C. OpenAI API agent
 
-1. Keep ChatGPT as the primary product experience and acceptance target.
-2. Validate eligible ChatGPT web integration when access is available.
-3. Do not claim direct Android app integration until official support and real testing exist.
-4. Optionally use an API-powered agent as an interim device-execution proof only with owner approval and clear labelling.
-5. Keep Core and MCP contracts provider-neutral for future clients.
-6. Treat local stdio tests as Core/protocol tests, not ChatGPT product acceptance.
+The Responses API supports remote MCP and Secure MCP Tunnel. A separately developed API-powered agent can call Bridge tools. It requires API credentials and separate API billing; it is not the user's ordinary ChatGPT Android conversation and is not a substitute for the public plugin test the owner requested.
 
-## Official sources
+## 2. Practical plan for Termux Bridge
+
+1. Build the provider-neutral Core, device companion, secure connectivity, and ChatGPT Apps SDK/MCP adapter.
+2. Test local Core and device execution with protocol clients.
+3. If eligible web access is available, privately connect and test the MCP server through ChatGPT web.
+4. Complete security, privacy, UX, and operational release gates.
+5. Submit the finished ChatGPT app/plugin for public review.
+6. After approval/publication, install it from the Plugins Directory on the owner's ChatGPT account.
+7. Test the published app in ChatGPT web and Android separately; record plan, app version, platform, available tools, and results.
+8. If Android Go cannot install or invoke the published app, report that as a platform limitation—not a Bridge runtime failure—and keep the web route available.
+9. Re-test after OpenAI changes mobile support or plugin/app availability.
+
+## 3. What this means for the owner
+
+The owner uses ChatGPT Go on Android. The directory is documented as visible across plans, but a specific app's installation and use depend on plan and surface. Therefore the final mobile test must happen with the actual published listing on the owner's account. We cannot guarantee the result before OpenAI review and surface-specific testing.
+
+## 4. Official sources
 
 - OpenAI Help Center — Connecting custom MCP servers in ChatGPT: https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt
+- OpenAI Help Center — Apps in ChatGPT / Plugins Directory availability: https://help.openai.com/en/articles/11487775-connectors-in-chatgpt
+- OpenAI Help Center — What is ChatGPT Go?: https://help.openai.com/en/articles/11989085-what-is-chatgpt-go
 - OpenAI Help Center — Building with the Apps SDK: https://help.openai.com/en/articles/12515353-building-with-the-apps-sdk
-- OpenAI Developers — MCP servers / Responses API: https://developers.openai.com/api/docs/guides/tools-connectors-mcp
 - OpenAI Developers — Add custom MCP server: https://developers.openai.com/api/docs/guides/custom-mcp-server
+- OpenAI Developers — MCP servers / Responses API: https://developers.openai.com/api/docs/guides/tools-connectors-mcp
 
-This document is an engineering feasibility record, not a guarantee of future availability or legal interpretation.
+This is an engineering feasibility record, not a guarantee of future availability, app approval, or legal interpretation.
