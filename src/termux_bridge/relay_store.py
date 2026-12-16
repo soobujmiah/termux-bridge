@@ -77,6 +77,13 @@ class RelayQueue:
                     created_at INTEGER NOT NULL,
                     PRIMARY KEY(client_id,scope)
                 );
+                CREATE TABLE IF NOT EXISTS client_devices(
+                    client_id TEXT NOT NULL,
+                    device_id TEXT NOT NULL,
+                    active INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL,
+                    PRIMARY KEY(client_id,device_id)
+                );
                 CREATE TABLE IF NOT EXISTS device_nonces(
                     device_id TEXT NOT NULL,
                     nonce TEXT NOT NULL,
@@ -171,6 +178,10 @@ class RelayQueue:
                 )
                 if cur.rowcount:
                     self.db.execute(
+                        "UPDATE client_devices SET active=0 WHERE device_id=?",
+                        (device_id,),
+                    )
+                    self.db.execute(
                         """UPDATE relay_requests SET status='rejected'
                            WHERE device_id=? AND status IN ('queued','delivered')""",
                         (device_id,),
@@ -181,7 +192,7 @@ class RelayQueue:
                 self.db.execute("ROLLBACK")
                 raise
 
-    def grant_client(self, client_id: str, scopes: list[str]) -> None:
+    def grant_client(self, client_id: str, scopes: list[str], *, device_id: str) -> None:
         if not isinstance(client_id, str) or not _ID_RE.fullmatch(client_id):
             raise ValueError("client_id_invalid")
         if not isinstance(scopes, list) or not scopes:
@@ -192,9 +203,21 @@ class RelayQueue:
         with self._lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
+                self._device_key(device_id)
                 self.db.execute(
                     "UPDATE client_scopes SET active=0 WHERE client_id=?",
                     (client_id,),
+                )
+                self.db.execute(
+                    "UPDATE client_devices SET active=0 WHERE client_id=?",
+                    (client_id,),
+                )
+                self.db.execute(
+                    """INSERT INTO client_devices(client_id,device_id,active,created_at)
+                       VALUES(?,?,1,?)
+                       ON CONFLICT(client_id,device_id) DO UPDATE SET
+                         active=1,created_at=excluded.created_at""",
+                    (client_id, device_id, now),
                 )
                 for scope in sorted(set(scopes)):
                     self.db.execute(
@@ -218,6 +241,10 @@ class RelayQueue:
                     (client_id,),
                 )
                 if cur.rowcount:
+                    self.db.execute(
+                        "UPDATE client_devices SET active=0 WHERE client_id=?",
+                        (client_id,),
+                    )
                     self.db.execute(
                         """UPDATE relay_requests SET status='rejected'
                            WHERE client_id=? AND status IN ('queued','delivered')""",
@@ -326,11 +353,14 @@ class RelayQueue:
                 self._rate_limit(client_id, "gateway_enqueue", limit=60)
                 self._device_key(device_id)
                 allowed = self.db.execute(
-                    "SELECT 1 FROM client_scopes WHERE client_id=? AND scope=? AND active=1",
-                    (client_id, scope),
+                    """SELECT 1 FROM client_scopes s
+                       JOIN client_devices d ON d.client_id=s.client_id
+                       WHERE s.client_id=? AND s.scope=? AND s.active=1
+                         AND d.device_id=? AND d.active=1""",
+                    (client_id, scope, device_id),
                 ).fetchone()
                 if not allowed:
-                    raise RelayStoreError("gateway_client_scope_not_granted")
+                    raise RelayStoreError("gateway_client_scope_or_device_not_granted")
                 pending = self.db.execute(
                     """SELECT COUNT(*) FROM relay_requests
                        WHERE device_id=? AND status IN ('queued','delivered') AND expires_at>?""",
@@ -431,6 +461,19 @@ class RelayQueue:
                 self.db.execute("ROLLBACK")
                 raise
         return {"accepted": True}
+
+    def list_devices_for_client(self, client_id: str) -> list[str]:
+        if not isinstance(client_id, str) or not _ID_RE.fullmatch(client_id):
+            return []
+        with self._lock:
+            rows = self.db.execute(
+                """SELECT d.device_id FROM client_devices d
+                   JOIN devices v ON v.device_id=d.device_id
+                   WHERE d.client_id=? AND d.active=1 AND v.active=1
+                   ORDER BY d.created_at""",
+                (client_id,),
+            ).fetchall()
+        return [row[0] for row in rows]
 
     def get_request(self, request_id: str) -> dict[str, Any] | None:
         with self._lock:
