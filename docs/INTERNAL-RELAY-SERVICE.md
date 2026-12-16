@@ -33,15 +33,17 @@ The device signs the canonical JSON body (excluding the signature field), prefix
 2. Inspect device identity with `termux-bridge device-identity status`. The output includes a SHA-256 device ID derived from the public JWK.
 3. Create the key only after the owner chooses to do so: `termux-bridge device-identity init`.
 4. Register the public JWK and device ID with the relay administrator through the authenticated admin API.
-5. Obtain the authenticated account's stable `sub` claim from the MCP `bridge_identity` tool (or your IdP). The same exact value is the Bridge `client_id` on both server and device.
-6. Grant the client to this exact device through the admin API using `client_id`, `device_id`, and read-only scopes. A client is not authorized to another device by default.
+5. Connect ChatGPT to the MCP gateway and call `bridge_identity` to obtain the authenticated OIDC subject. That exact string is the Bridge `client_id` on both server and device.
+6. Grant the client to this exact device through the admin API using `client_id`, `device_id`, and read-only scopes. One client ID is bound to one device at a time; a new device binding revokes its old device binding.
 7. Grant the same scopes locally. Start with read-only scopes:
 
 ```sh
-termux-bridge remote-client grant --client-id chatgpt-app --scope bridge.inspect --scope bridge.policy.preview
+termux-bridge remote-client grant --client-id '<OIDC-sub-from-bridge_identity>' --scope bridge.inspect --scope bridge.policy.preview
 ```
 
-8. Start the foreground device agent:
+8. Configure the MCP gateway environment variables: `TERMUX_BRIDGE_MCP_RESOURCE_URL`, `TERMUX_BRIDGE_OAUTH_ISSUER`, `TERMUX_BRIDGE_OAUTH_AUDIENCE`, `TERMUX_BRIDGE_OAUTH_JWKS_URI`, `TERMUX_BRIDGE_RELAY_DB`, `TERMUX_BRIDGE_TLS_CERT`, and `TERMUX_BRIDGE_TLS_KEY`. The audience must match the value your IdP places in the access token; the issuer must match its `iss` claim exactly.
+9. Start `termux-bridge serve-mcp-gateway`; the Streamable HTTP MCP endpoint is `https://<host>/mcp`. Start `termux-bridge serve-relay` for device polling and admin provisioning. These two server processes share the same persistent relay database.
+10. Start the foreground device agent:
 
 ```sh
 termux-bridge serve-device --server-url https://relay.example.invalid --poll-interval 15
@@ -55,7 +57,7 @@ Terminal scopes require both a device-local remote-client grant and the separate
 
 The repository now includes an OAuth-protected Streamable HTTP MCP gateway. It is a resource server: it validates access tokens issued by an external OAuth 2.1 identity provider and does not host a login page or issue tokens.
 
-The external provider must support authorization-code + PKCE (S256), ChatGPT's current client identification method (CIMD or supported DCR), and issue an access token whose audience is the exact MCP resource URL and whose scope includes `bridge.remote`. The gateway validates issuer, audience, expiry, signature, and scope using the provider's JWKS. The authenticated OIDC `sub` becomes the Bridge client ID. The MCP `bridge_identity` tool reveals that opaque ID for owner provisioning.
+The external provider must support authorization-code + PKCE (S256), ChatGPT's current client identification method (CIMD or supported DCR), and issue an access token with scope `bridge.remote`. Configure the exact issuer and audience values that appear in the provider's tokens; the gateway validates issuer, audience, expiry, signature, and scope using the provider's JWKS. The authenticated OIDC `sub` becomes the Bridge client ID. The MCP `bridge_identity` tool reveals that ID for owner provisioning.
 
 Configure the MCP resource URL, OAuth issuer, audience, JWKS URL, the shared relay database path, and TLS key/certificate. Start `termux-bridge serve-mcp-gateway`. The MCP endpoint is `/mcp`; it exposes device listing, read-only inspection/policy preview, bounded terminal execution, and persistent terminal session tools. Every tool is additionally gated by server-side client/device scopes and device-local grants. The remote terminal tools are still unavailable unless the separate Native Full Access grant is active on the phone.
 
