@@ -137,6 +137,18 @@ def build_gateway(*, store: RelayQueue, issuer: str, audience: str,
         }
 
     @mcp.tool()
+    async def bridge_identity() -> dict[str, Any]:
+        """Show the authenticated account's opaque Bridge client ID for local owner provisioning."""
+        token = get_access_token()
+        if token is None:
+            return {"ok": False, "error": "authentication_required"}
+        return {
+            "client_id": authorized_client(),
+            "issuer": (token.claims or {}).get("iss"),
+            "scopes": list(token.scopes),
+        }
+
+    @mcp.tool()
     async def bridge_devices() -> dict[str, Any]:
         """List devices explicitly assigned to the authenticated account."""
         client_id = authorized_client()
