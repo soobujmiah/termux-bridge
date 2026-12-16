@@ -22,6 +22,15 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(kwargs["timeout"], 1)
         self.assertIsNotNone(kwargs["stdin"])
 
+    def test_subprocess_output_uses_lossy_utf8_decoding(self):
+        with patch("termux_bridge.runner.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = "valid � replacement"
+            run.return_value.stderr = ""
+            ReadOnlyCommandRunner().run(("tool",))
+        self.assertEqual(run.call_args.kwargs["encoding"], "utf-8")
+        self.assertEqual(run.call_args.kwargs["errors"], "replace")
+
     def test_missing_executable_is_nonfatal(self):
         with patch("termux_bridge.runner.subprocess.run", side_effect=FileNotFoundError):
             result = ReadOnlyCommandRunner().run(("not-a-real-command",))
