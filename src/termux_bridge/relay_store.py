@@ -228,7 +228,7 @@ class RelayQueue:
                         (client_id, scope, now),
                     )
                 self.db.execute("COMMIT")
-            except sqlite3.Error:
+            except Exception:
                 self.db.execute("ROLLBACK")
                 raise
 
