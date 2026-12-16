@@ -6,6 +6,7 @@ import json
 import sys
 
 from .discovery import discover
+from .device_identity import TermuxKeystore, TermuxKeystoreError
 from .local_config import save_native_full_access
 
 
@@ -14,6 +15,10 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     inspect_parser = subparsers.add_parser("inspect", help="inspect Native Termux and documented Ternux capabilities")
     inspect_parser.add_argument("--json", action="store_true", help="emit JSON")
+    identity_parser = subparsers.add_parser(
+        "device-identity", help="inspect or initialize the Android Keystore device identity"
+    )
+    identity_parser.add_argument("action", choices=("status", "init"))
     subparsers.add_parser("serve-mcp", help="run the optional local MCP stdio server")
     subparsers.add_parser(
         "enable-native-full-access",
@@ -41,6 +46,50 @@ def main(argv: list[str] | None = None) -> int:
             for warning in report["warnings"]:
                 print(f"! {warning}", file=sys.stderr)
         return 0
+    if args.command == "device-identity":
+        try:
+            keystore = TermuxKeystore()
+            if args.action == "status":
+                status = keystore.status()
+            else:
+                print(
+                    "This creates a P-256 signing key in Android Keystore. "
+                    "The private key is not exported. The key may be hardware-backed "
+                    "or software-backed; production pairing requires "
+                    "inside_secure_hardware=true.",
+                    file=sys.stderr,
+                )
+                try:
+                    confirmation = input(
+                        "Type CREATE TERMUX BRIDGE DEVICE KEY to continue: "
+                    )
+                except (EOFError, KeyboardInterrupt):
+                    print("Device key was not created.", file=sys.stderr)
+                    return 1
+                if confirmation != "CREATE TERMUX BRIDGE DEVICE KEY":
+                    print("Confirmation did not match; no key was created.", file=sys.stderr)
+                    return 1
+                status = keystore.generate()
+            report = {
+                "available": status.available,
+                "alias": status.alias,
+                "algorithm": status.algorithm,
+                "key_size": status.key_size,
+                "inside_secure_hardware": status.inside_secure_hardware,
+                "user_authentication_required": status.user_authentication_required,
+                "public_jwk": status.public_jwk,
+            }
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            if status.available and status.inside_secure_hardware is not True:
+                print(
+                    "WARNING: this key is not reported as hardware-backed; "
+                    "production device pairing must remain disabled.",
+                    file=sys.stderr,
+                )
+            return 0
+        except TermuxKeystoreError as exc:
+            print(f"Device identity unavailable: {exc}", file=sys.stderr)
+            return 2
     if args.command == "enable-native-full-access":
         print(
             "WARNING: This grants the connected AI client arbitrary shell commands "
