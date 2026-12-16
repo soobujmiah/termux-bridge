@@ -120,6 +120,17 @@ class RelayBrokerTests(unittest.TestCase):
         with self.assertRaises(RelayBrokerError):
             self.broker.enqueue(expired, authenticated_client_id="chatgpt-app")
 
+
+    def test_response_is_detached_from_mutable_caller_data(self):
+        req = self.request()
+        self.broker.enqueue(req, authenticated_client_id="chatgpt-app")
+        self.broker.next_request(self.identity, self.lease.lease_id)
+        response = {"value": "original"}
+        self.broker.complete(self.identity, self.lease.lease_id, req.request_id, response)
+        response["value"] = "mutated"
+        self.assertEqual(self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app"),
+                         {"value": "original"})
+
     def test_heartbeat_renews_lease(self):
         self.clock.now += 8
         renewed = self.broker.heartbeat(self.identity, self.lease.lease_id)
