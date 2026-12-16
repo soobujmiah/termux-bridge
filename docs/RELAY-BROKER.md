@@ -17,4 +17,4 @@ Before hosting: replace the in-memory state with a reviewed shared store, implem
 
 ## Validation note
 
-The broker tests are committed but have not yet been run against the exact repository checkout in this environment. The repository's recent GitHub Actions jobs report failure with no step summaries or downloadable logs, so the CI root cause cannot currently be distinguished from runner/service configuration. Do not treat a commit or a test file as passing evidence.
+A focused local harness reconstructed the current relay codec, broker, and their two test modules from the branch source: 21 tests passed and compileall passed. This is not a full repository checkout or the repository's complete test suite, so it is limited validation evidence only. GitHub Actions runs 112 and 113 reported all Python matrix jobs as failed with null step summaries; downloadable logs returned 404. No new run was reported for the latest head during this check. The CI root cause therefore remains unknown and may be runner/service configuration rather than a test assertion. Do not treat the focused harness as full CI evidence.
