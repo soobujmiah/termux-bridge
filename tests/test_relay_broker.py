@@ -131,6 +131,15 @@ class RelayBrokerTests(unittest.TestCase):
         self.assertEqual(self.broker.take_response(req.request_id, authenticated_client_id="chatgpt-app"),
                          {"value": "original"})
 
+
+    def test_truthy_non_boolean_approval_and_device_proof_are_rejected(self):
+        with self.assertRaises(RelayBrokerError):
+            self.broker.register_device(DeviceIdentity("spoof", "true"), owner_approved=True)
+        with self.assertRaises(RelayBrokerError):
+            self.broker.register_device(DeviceIdentity("spoof", True), owner_approved="yes")
+        with self.assertRaises(RelayBrokerError):
+            self.broker.grant_client("phone-a", "other", {"bridge.inspect"}, owner_approved=1)
+
     def test_heartbeat_renews_lease(self):
         self.clock.now += 8
         renewed = self.broker.heartbeat(self.identity, self.lease.lease_id)
