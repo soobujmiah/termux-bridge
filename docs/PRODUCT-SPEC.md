@@ -1,6 +1,7 @@
 # Product Specification
 
 **Decision:** ChatGPT-first, universal architecture (C).
+**Release decision:** Complete development, submit the ChatGPT app/plugin, then install and test the published listing from the owner's ChatGPT account.
 **Status:** Revised proposal; owner review required before implementation.
 
 ## 1. Product purpose
@@ -28,18 +29,27 @@ Design the product experience, tool descriptions, task lifecycle, error messages
 
 Keep the device Core provider-neutral. MCP is the principal protocol boundary, with provider-specific adapters for ChatGPT, API-powered agents, and other compatible clients. A provider adapter must not contain device execution policy or bypass the Core.
 
+### Distribution: build first, publish, then test on the owner's account
+
+The Plugin Directory is the intended post-development installation path. The release sequence is: finish the Bridge implementation, pass security/privacy/reliability gates, prepare the ChatGPT Apps SDK/MCP integration, submit it for OpenAI review, obtain approval, publish, then install/connect the listing from the owner's ChatGPT account and run end-to-end tests.
+
+Directory availability does not guarantee that a particular app works on every plan or surface. The owner's ChatGPT Go Android app must be tested with the actual published listing; no mobile compatibility claim is made in advance.
+
 ### Platform reality is a product constraint
 
-As checked on 2026-12-16, OpenAI documents custom MCP connections in ChatGPT as web-only and explicitly says they cannot be connected on mobile. Its listed custom MCP availability is Business and Enterprise/Edu workspaces on ChatGPT web. The OpenAI API can use remote MCP or Secure MCP Tunnel, but that is a separately built API application with separate API billing—not the user's regular ChatGPT Android app session.
+As checked on 2026-12-16:
+- private custom MCP server connections are documented as web-only for eligible Business and Enterprise/Edu workspaces; they cannot be connected directly on mobile;
+- the Plugins Directory is visible across ChatGPT plans, but installing or invoking a particular app depends on plan, workspace, role, region, surface, and app capabilities;
+- the OpenAI API can use remote MCP or Secure MCP Tunnel, but that is a separately built API application with separate API billing—not the user's regular ChatGPT Android conversation.
 
 Therefore:
-- do not promise direct ChatGPT Android/Go integration today;
-- do not claim an App Directory listing overrides mobile custom-MCP limitations;
-- validate each ChatGPT surface and distribution route independently;
-- keep direct ChatGPT integration as the product's primary acceptance target;
-- use an API-powered agent only as a clearly labelled interim end-to-end validation route if the owner approves it.
+- do not promise direct Android/Go integration before the published app is tested there;
+- do not claim directory listing overrides the private custom-MCP mobile limitation;
+- use eligible ChatGPT web private testing where available;
+- treat the published listing install/test as the owner's requested final validation route;
+- use an API-powered agent only as a clearly labelled separate validation route if the owner approves it.
 
-See [ChatGPT integration reality](CHATGPT-INTEGRATION-REALITY.md).
+See [ChatGPT integration reality](CHATGPT-INTEGRATION-REALITY.md) and [Plugin release plan](PLUGIN-DISTRIBUTION.md).
 
 ## 3. Target users and jobs
 
@@ -49,7 +59,7 @@ The owner is an Android/Termux user who wants AI-assisted development and comput
 
 - **Bridge Core:** provider-neutral tool registry, authentication context, policy engine, approvals, job manager, audit, capability discovery.
 - **Device Companion:** Native Termux package/configuration that hosts Core and manages its own process lifecycle.
-- **Provider adapters:** ChatGPT/MCP adapter and optional adapters for other AI clients. They translate identity, protocol, and result presentation—not device policy.
+- **Provider adapters:** ChatGPT Apps SDK/MCP adapter and optional adapters for other AI clients. They translate identity, protocol, and result presentation—not device policy.
 - **Remote relay (optional):** routes authenticated requests over a device-initiated outbound channel. It cannot grant device permissions.
 - **Workload adapters:** Ternux, filesystem, build tools, GPU workloads, and independently maintained MCP services such as Blender GPU MCP.
 
@@ -89,7 +99,7 @@ Every call is checked by device-side policy regardless of mode, client, or relay
 
 - FR-01: provider-neutral Core with versioned capability registry.
 - FR-02: MCP server transport for compatible clients; local stdio is a development/test transport, not the product's sole goal.
-- FR-03: ChatGPT adapter and documented setup for every currently supported ChatGPT surface.
+- FR-03: ChatGPT Apps SDK/MCP adapter and documented setup for supported ChatGPT surfaces.
 - FR-04: read-only Native Termux and Ternux capability discovery.
 - FR-05: explicit environment targeting and argv-based execution.
 - FR-06: scoped filesystem access; deny shared storage/SD by default.
@@ -99,6 +109,8 @@ Every call is checked by device-side policy regardless of mode, client, or relay
 - FR-10: optional remote pairing/relay using device-initiated outbound connections.
 - FR-11: provider-independent Core and independently versioned adapters.
 - FR-12: capability claims linked to runtime evidence and hardware/software qualification.
+- FR-13: production-ready app metadata, privacy disclosures, authentication, and submission materials.
+- FR-14: published-listing installation and end-to-end validation on the owner's ChatGPT account, with web and Android Go tested separately.
 
 ## 9. Non-functional requirements
 
@@ -106,10 +118,12 @@ Fail closed on unknown schemas; use structured arguments; enforce path confineme
 
 ## 10. Product acceptance
 
-**Primary acceptance:** from a supported ChatGPT surface, the user can invoke Bridge tools, have the request securely reach the paired Android device, perform an approved task in the selected environment, and receive structured results/artifacts in the same ChatGPT workflow.
+**Core acceptance:** local MCP interoperability, security, policy, environment isolation, and job tests validate the provider-neutral foundation. These tests alone do not satisfy ChatGPT product acceptance.
+
+**Release acceptance:** the app passes production/security/privacy checks, is submitted through the current OpenAI process, and receives an approval decision. Submission or approval must never be claimed prematurely.
+
+**Primary owner acceptance:** after publication, install/connect the Termux Bridge listing from the Plugins Directory using the owner's ChatGPT account. Verify device pairing, read-only status, scoped file read, approved command execution, approvals, job lifecycle, and artifact return. Repeat separately on ChatGPT web and Android Go, recording actual availability. A web-only pass is not mobile success.
 
 **Interim acceptance:** an API-powered OpenAI agent may demonstrate the same device workflow, but must be reported separately and must not be described as direct ChatGPT app integration.
 
-**Core acceptance:** local MCP interoperability, security, policy, environment isolation, and job tests validate the provider-neutral foundation. These tests alone do not satisfy primary product acceptance.
-
-No phase is complete until evidence is recorded. No implementation begins until the owner approves the revised specification, feasibility gate, and threat model.
+No phase is complete until evidence is recorded. Implementation begins only after the owner approves the revised specification, threat model, and initial scope.
