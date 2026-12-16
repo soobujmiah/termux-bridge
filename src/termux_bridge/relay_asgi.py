@@ -200,10 +200,16 @@ def main() -> int:
     database = os.environ.get("TERMUX_BRIDGE_RELAY_DB")
     admin_token = os.environ.get("TERMUX_BRIDGE_ADMIN_TOKEN")
     gateway_token = os.environ.get("TERMUX_BRIDGE_GATEWAY_TOKEN")
+    tls_key = os.environ.get("TERMUX_BRIDGE_TLS_KEY")
+    tls_cert = os.environ.get("TERMUX_BRIDGE_TLS_CERT")
     if not database or not admin_token or not gateway_token:
         raise RuntimeError(
             "Set TERMUX_BRIDGE_RELAY_DB, TERMUX_BRIDGE_ADMIN_TOKEN, "
             "and TERMUX_BRIDGE_GATEWAY_TOKEN before starting the relay."
+        )
+    if not tls_key or not tls_cert:
+        raise RuntimeError(
+            "TLS is mandatory: set TERMUX_BRIDGE_TLS_KEY and TERMUX_BRIDGE_TLS_CERT."
         )
     app = create_app(
         database_path=database,
@@ -212,7 +218,7 @@ def main() -> int:
     )
     uvicorn.run(app, host=os.environ.get("TERMUX_BRIDGE_BIND", "127.0.0.1"),
                 port=int(os.environ.get("TERMUX_BRIDGE_PORT", "8766")),
-                ssl_keyfile=os.environ.get("TERMUX_BRIDGE_TLS_KEY"),
-                ssl_certfile=os.environ.get("TERMUX_BRIDGE_TLS_CERT"),
+                ssl_keyfile=tls_key,
+                ssl_certfile=tls_cert,
                 log_level="warning", access_log=False)
     return 0
