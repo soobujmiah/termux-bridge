@@ -114,6 +114,17 @@ class DurableReplayLedgerTests(unittest.TestCase):
             with self.assertRaises(PermissionError):
                 DurableReplayLedger(link / "replay.sqlite3")
 
+    def test_symlink_in_ancestor_path_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            real = root / "real"
+            real.mkdir()
+            link = root / "link"
+            link.symlink_to(real, target_is_directory=True)
+            with self.assertRaises(PermissionError):
+                DurableReplayLedger(link / "nested" / "replay.sqlite3")
+
+
 
 if __name__ == "__main__":
     unittest.main()
