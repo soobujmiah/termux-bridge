@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture (Decision C).
 **Release direction:** Build → verify → submit to Plugins Directory → install and test.
-**Status:** Native Termux non-interactive and persistent PTY terminal foundations are implemented, alongside a local Android Keystore device-identity adapter. GitHub Actions runs #265 and #266 passed 121 unit tests on Python 3.11–3.13 and three real MCP SDK stdio integration tests. Actual Android/Termux validation and secure remote connectivity remain pending.
+**Status:** Native Termux non-interactive and persistent PTY terminal foundations are implemented, alongside a local Android Keystore device-identity adapter. GitHub Actions run #288 passed 134 unit tests on Python 3.11–3.13 and three real MCP SDK stdio integration tests. Actual Android/Termux validation and secure remote connectivity remain pending.
 
 Termux Bridge is a personal AI compute gateway for Android. Its primary purpose is to let ChatGPT, through a supported integration surface, plan and request approved work on the owner's Android device: inspect environments, use the owner's locally enabled Native Termux terminal, work across Termux-accessible userland files, build and test software, use verified CPU/GPU workloads, and return logs and artifacts.
 
@@ -77,7 +77,7 @@ The feature branch includes:
 - Local Android Keystore device identity adapter using P-256 ECDSA/SHA-256 through Termux:API. Key creation is a local CLI action requiring explicit confirmation; no key has been created on the owner's phone.
 - Local MCP stdio integration with conditional terminal/session tools.
 
-GitHub Actions runs #265 and #266 passed 121 unit tests on Python 3.11, 3.12, and 3.13, plus all three real MCP SDK stdio integration tests. This is Ubuntu CI evidence only. Android PTY behavior, actual Termux:API keystore support, and the reported hardware-backed status must still be verified on the owner's phone.
+GitHub Actions run #288 passed 134 unit tests on Python 3.11, 3.12, and 3.13, plus all three real MCP SDK stdio integration tests. This is Ubuntu CI evidence only. Android PTY behavior, actual Termux:API keystore support, and the reported hardware-backed status must still be verified on the owner's phone.
 
 The device identity adapter and durable replay ledger are not yet connected to an outbound agent. There is no public MCP endpoint, device-initiated relay client, durable pairing service, production authentication middleware, or ChatGPT-to-phone connection. The in-memory authentication and relay broker prototypes are not safe to expose publicly. MCP Inspector validation and independent security review remain pending.
 
