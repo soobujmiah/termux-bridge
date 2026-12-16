@@ -9,6 +9,8 @@
 - Constant-time digest comparison.
 - Per-client scopes, expiry, revocation, and thread-safe credential operations.
 - Single-use nonce tracking per client with TTL, a hard capacity limit, and thread-safe replay rejection.
+- HMAC-SHA256 request signing over client ID, HTTP method, path, timestamp, nonce, and SHA-256 body digest.
+- Request verification enforces credential scope, bounded clock skew, body-size limit, signature comparison, and nonce replay rejection.
 - HMAC-SHA256 request proof bound to client ID, HTTP method, exact path, timestamp, nonce, and request-body digest.
 - Request verification enforces client scope, bounded clock skew, body-size limits, signature comparison, and nonce replay rejection.
 - Invalid pairing redemption parameters are checked before the one-time code is consumed.
@@ -26,6 +28,8 @@ The local foundation now includes an in-memory `PairingCodeStore`:
 This is a protocol primitive, not a completed pairing UX. It does not prove the identity of the remote client, provide device attestation, or replace HTTPS, rate limiting, secure credential storage, or an owner-visible confirmation screen.
 
 ## Deliberate limitations
+
+The HMAC helper is a compatibility primitive, not a complete transport security system. It uses the same shared secret as the bearer credential, so the production design should migrate to device/client asymmetric proof-of-possession keys. TLS remains mandatory. The current replay store is in-memory and process-local; request authentication is not wired into an HTTP or MCP transport.
 
 - State is memory-only and disappears on process exit.
 - No pairing code, owner approval UX, secure persistent storage, key rotation workflow, remote middleware, TLS termination, request-signature format, or relay is implemented.
