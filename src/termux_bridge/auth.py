@@ -205,3 +205,83 @@ class PairingCodeStore:
         # Consume before issuing credentials: a failed issuance cannot replay
         # the pairing code. The caller must request a fresh owner-approved code.
         return self._credentials.issue(client_id, matched_record.scopes, ttl_seconds)
+
+
+def _request_mac_payload(client_id: str, method: str, path: str,
+                         timestamp: int, nonce: str, body: bytes) -> bytes:
+    import json
+
+    if not client_id or len(client_id) > 128:
+        raise ValueError("invalid client_id")
+    if not method or len(method) > 16 or not method.isascii() or not method.isalpha():
+        raise ValueError("invalid HTTP method")
+    if not path.startswith("/") or len(path) > 2048 or "\\r" in path or "\\n" in path:
+        raise ValueError("invalid request path")
+    if not nonce or len(nonce) > 256:
+        raise ValueError("invalid nonce")
+    if not isinstance(body, bytes):
+        raise TypeError("body must be bytes")
+    document = {
+        "client_id": client_id,
+        "method": method.upper(),
+        "path": path,
+        "timestamp": int(timestamp),
+        "nonce": nonce,
+        "body_sha256": hashlib.sha256(body).hexdigest(),
+    }
+    return json.dumps(
+        document, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("ascii")
+
+
+def sign_request(token: str, client_id: str, method: str, path: str,
+                 timestamp: int, nonce: str, body: bytes = b"") -> str:
+    """Create an HMAC-SHA256 request proof; token remains a client-held secret."""
+    if not isinstance(token, str) or len(token) < 32:
+        raise ValueError("invalid signing credential")
+    payload = _request_mac_payload(client_id, method, path, timestamp, nonce, body)
+    return hmac.new(token.encode("utf-8"), payload, hashlib.sha256).hexdigest()
+
+
+class RequestAuthenticator:
+    """Authenticate scoped, timestamped, body-bound requests with replay rejection."""
+
+    def __init__(self, credentials: InMemoryCredentialStore, replay_guard: ReplayGuard,
+                 *, clock: Callable[[], float] = time.time,
+                 max_clock_skew_seconds: int = 60,
+                 max_body_bytes: int = 1_048_576):
+        if max_clock_skew_seconds < 1 or max_body_bytes < 0:
+            raise ValueError("invalid request-authentication limits")
+        self._credentials = credentials
+        self._replay_guard = replay_guard
+        self._clock = clock
+        self._max_clock_skew_seconds = max_clock_skew_seconds
+        self._max_body_bytes = max_body_bytes
+
+    def verify(self, client_id: str, token: str, required_scope: str,
+               method: str, path: str, timestamp: int, nonce: str,
+               body: bytes, signature: str) -> AuthenticatedClient:
+        if not isinstance(body, bytes) or len(body) > self._max_body_bytes:
+            raise AuthenticationError("request_body_limit_exceeded")
+        try:
+            timestamp = int(timestamp)
+            payload = _request_mac_payload(client_id, method, path, timestamp, nonce, body)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise AuthenticationError("request_invalid") from exc
+        now = int(self._clock())
+        if abs(now - timestamp) > self._max_clock_skew_seconds:
+            raise AuthenticationError("request_expired")
+        if not isinstance(signature, str) or len(signature) != 64:
+            raise AuthenticationError("request_signature_invalid")
+        try:
+            bytes.fromhex(signature)
+        except ValueError as exc:
+            raise AuthenticationError("request_signature_invalid") from exc
+        authenticated = self._credentials.verify(client_id, token, required_scope)
+        expected = hmac.new(
+            token.encode("utf-8"), payload, hashlib.sha256
+        ).hexdigest()
+        if not hmac.compare_digest(expected, signature.lower()):
+            raise AuthenticationError("request_signature_invalid")
+        self._replay_guard.accept(client_id, nonce)
+        return authenticated
