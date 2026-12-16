@@ -5,6 +5,7 @@ from unittest.mock import patch
 from termux_bridge.core import BridgeCore, CoreError
 from termux_bridge.native_terminal import NativeTerminalExecutor
 from termux_bridge.policy import PermissionMode, PolicyContext
+from termux_bridge.sessions import NativeSessionManager
 
 
 class CoreApiTests(unittest.TestCase):
@@ -94,6 +95,54 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(result["data"]["stdout"], "core-terminal-ok")
         self.assertEqual(result["data"]["status"], "ok")
         self.assertTrue(result["data"]["executed"])
+
+
+    def test_persistent_sessions_are_only_advertised_after_local_grant(self):
+        context = PolicyContext(mode=PermissionMode.FULL_ACCESS, allowed_environments=("native",))
+        core = BridgeCore(
+            policy_context=context,
+            terminal_executor=NativeTerminalExecutor(enabled=True),
+            session_manager=NativeSessionManager(enabled=True, shell_path="/bin/sh"),
+        )
+        self.assertFalse(any(name.startswith("bridge.terminal.session.") for name in
+                             (item["name"] for item in core.list_tools())))
+
+    def test_persistent_session_round_trip_through_core(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context = PolicyContext(
+                mode=PermissionMode.FULL_ACCESS,
+                allowed_environments=("native",),
+                native_full_access_enabled=True,
+            )
+            sessions = NativeSessionManager(enabled=True, shell_path="/bin/sh", default_cwd=directory)
+            core = BridgeCore(
+                policy_context=context,
+                terminal_executor=NativeTerminalExecutor(enabled=True, default_cwd=directory),
+                session_manager=sessions,
+            )
+            try:
+                started = core.call_tool("bridge.terminal.session.start", {"cwd": directory})
+                sid = started["data"]["session_id"]
+                names = {item["name"] for item in core.list_tools()}
+                self.assertIn("bridge.terminal.session.write", names)
+                core.call_tool("bridge.terminal.session.write", {
+                    "session_id": sid, "data": "export CORE_SESSION_TEST=ok\\nprintf '%s\\n' \"$CORE_SESSION_TEST\"\\n"
+                })
+                output = ""
+                for _ in range(15):
+                    read = core.call_tool("bridge.terminal.session.read", {
+                        "session_id": sid, "wait_seconds": 0.1
+                    })
+                    output += read["data"]["output"]
+                    if "ok" in output:
+                        break
+                self.assertIn("ok", output)
+                listed = core.call_tool("bridge.terminal.session.list")
+                self.assertEqual(len(listed["data"]["sessions"]), 1)
+                closed = core.call_tool("bridge.terminal.session.close", {"session_id": sid})
+                self.assertEqual(closed["data"]["status"], "closed")
+            finally:
+                sessions.close_all()
 
     def test_terminal_rejects_shared_storage_working_directory(self):
         context = PolicyContext(
