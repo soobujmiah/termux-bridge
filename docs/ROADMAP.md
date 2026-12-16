@@ -94,7 +94,7 @@
 ## Phase 7 — Release and Plugin Directory
 
 - [ ] Complete production security and privacy review.
-- [ ] Privacy policy, terms, support and incident response.
+- [x] Initial privacy policy, terms and security disclosure drafts written (legal review, operator identity, support contact, publication and incident response still open).
 - [ ] Submit app/plugin for OpenAI review.
 - [ ] Address review feedback and obtain approval.
 - [ ] Publish and verify directory listing.
