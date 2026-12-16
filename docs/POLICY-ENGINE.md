@@ -1,48 +1,41 @@
-# Native Termux Full-Access Policy
+# Safe Execution Policy Engine
 
-**Status:** The opt-in policy, bounded command runner, local configuration, Core tool, and MCP registration are implemented on the feature branch. Real Android/Termux validation remains pending.
+**Status:** Implemented as a fail-closed decision layer. Native Full Access is available only after a local owner grant.
 
-## Permission profiles
+## Permission modes
 
-- **Safe (default):** discovery plus read/list operations inside explicitly configured workspace roots. No general shell.
-- **Auto:** reserved for future owner-authored allow rules; not currently an automatic shell grant.
-- **Full Access:** available only when the owner has enabled it in device-local configuration. It permits Native Termux userland filesystem reads/writes and arbitrary shell commands under the Termux app UID.
-- **Emergency Lock:** rejects all operations, including inspection.
+- `SAFE`: read-only discovery and workspace-confined reads/lists. No general shell.
+- `AUTO`: reserved for future owner-authored allow rules; it does not enable shell execution.
+- `FULL_ACCESS`: Native Termux userland filesystem access and shell execution are allowed only when `native_full_access_enabled` is true in device-local configuration.
+- `EMERGENCY_LOCK`: denies all operations, including inspection.
 
-The Full Access grant is a deliberate, broad capability. It is not a command-by-command approval system. A shell can invoke package managers, modify or delete any data the Termux app UID can access, and change user-level processes. Structured Bridge operations such as direct delete, package-install, service-restart and reboot requests remain approval-gated, but arbitrary shell text can perform equivalent actions. Do not enable Full Access for an untrusted client.
+## Native Full Access
 
-## Android boundary
-
-Full Access means the permissions Termux already has; it does not grant root, escape Android's app sandbox, or access another app's private data. Shared storage remains denied by the structured filesystem policy by default. If the owner previously granted Termux shared-storage permission, an arbitrary shell command may be able to access that storage; Bridge does not scan it automatically and must only do so when the owner explicitly requests it.
-
-## Device-local grant
-
-The remote tool schema cannot enable this mode. The owner must run the local CLI command and type the exact confirmation phrase:
+The local owner configuration is loaded from `$PREFIX/etc/termux-bridge/config.json`. Missing configuration defaults to Safe mode. The remote tool schema cannot change the mode. The CLI requires an exact interactive confirmation to enable it:
 
 ```sh
 termux-bridge enable-native-full-access
-```
-
-Disable it locally at any time:
-
-```sh
 termux-bridge disable-native-full-access
 ```
 
-The configuration is stored under `$PREFIX/etc/termux-bridge/config.json`, with a private directory and owner-only file permissions. Missing configuration defaults to Safe mode. Invalid, symlinked, foreign-owned, or broadly readable configuration fails closed.
+The config directory/file are private (0700/0600), owner-checked, symlink-rejected and schema-validated. Invalid configuration fails closed.
 
-## Terminal tool
+When enabled, the `bridge.terminal.execute` MCP tool runs bounded non-interactive shell commands in Native Termux. This is a broad trust grant: shell commands can modify/delete data, install packages and change user-level processes accessible to the Termux app UID. Structured delete/install/lifecycle operations still request approval when invoked as separate Bridge operations, but arbitrary shell text can perform equivalent actions. Do not expose Full Access to untrusted remote clients.
 
-When the local grant is valid, Core/MCP advertises `bridge.terminal.execute`. It runs a shell command in Native Termux with:
-- explicit Native environment selection;
-- optional absolute working directory;
-- a maximum command size of 32 KiB;
-- bounded execution timeout (30 seconds default, 120 seconds maximum);
-- stdout and stderr capped at 64 KiB each with truncation flags;
-- POSIX process-group cleanup on timeout and ordinary descendants holding output pipes.
+## Android boundary
 
-This first implementation is a bounded, non-interactive command call. It does not yet provide a persistent PTY, interactive stdin, long-running job manager, or detached session API. Process descendants that deliberately escape into a new session may survive cleanup.
+The shell receives the permissions Termux already has. It does not gain root or bypass Android's app sandbox. Structured file tools deny shared-storage roots by default. If Termux has previously been granted shared-storage permission, arbitrary shell commands may access that storage; Bridge does not scan it implicitly.
 
-## Remote exposure gate
+## Safe execution limits
 
-The MCP stdio adapter is local transport only. No public listener or hosted relay is created by enabling this local grant. Do not expose this tool through remote ChatGPT connectivity until production device authentication, owner pairing, per-client authorization, transport security, replay protection, rate limits, approval UX, and independent security review are complete.
+- command input capped at 32 KiB;
+- default timeout 30 seconds, maximum 120 seconds;
+- stdout and stderr capped at 64 KiB each;
+- timeout cleanup targets the command process group;
+- persistent PTY, interactive stdin, long-running jobs and artifact transfer are not implemented yet.
+
+See [Native Termux Full Terminal](NATIVE-FULL-TERMINAL.md) for the complete behavior and limitations.
+
+## Remote exposure
+
+The current MCP adapter uses local stdio. The Full Access toggle does not create a listener or relay. Remote exposure requires production device authentication, pairing, per-client authorization, transport security, replay protection, rate limits, approval UX and independent security review.
