@@ -87,8 +87,8 @@ class TermuxKeystoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "termux-keystore"
             script.write_text(
-                "#!/usr/bin/env python3\\n"
-                "print('x' * 2048)\\n",
+                "#!/usr/bin/env python3\n"
+                "print('x' * 2048)\n",
                 encoding="utf-8",
             )
             script.chmod(0o700)
@@ -102,9 +102,9 @@ class TermuxKeystoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "termux-keystore"
             script.write_text(
-                "#!/usr/bin/env python3\\n"
-                "import time\\n"
-                "time.sleep(3)\\n",
+                "#!/usr/bin/env python3\n"
+                "import time\n"
+                "time.sleep(3)\n",
                 encoding="utf-8",
             )
             script.chmod(0o700)
