@@ -38,6 +38,9 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers.add_parser("serve-mcp", help="run the optional local MCP stdio server")
     subparsers.add_parser("serve-relay", help="run the HTTPS relay API service")
     subparsers.add_parser(
+        "serve-mcp-gateway", help="run the OAuth-protected ChatGPT Streamable HTTP MCP gateway"
+    )
+    subparsers.add_parser(
         "enable-native-full-access",
         help="locally grant the connected AI client full Termux userland terminal access",
     )
@@ -273,4 +276,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "serve-relay":
         from .relay_asgi import main as serve_relay
         return serve_relay()
+    if args.command == "serve-mcp-gateway":
+        from .mcp_gateway import main as serve_gateway
+        return serve_gateway()
     return 2
