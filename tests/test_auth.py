@@ -1,4 +1,5 @@
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from termux_bridge.auth import (
     AuthenticationError,
@@ -54,6 +55,17 @@ class AuthenticationPrimitiveTests(unittest.TestCase):
         with self.assertRaises(AuthenticationError):
             guard.accept("client-a", "nonce-1")
         self.assertTrue(guard.accept("client-b", "nonce-1"))
+
+    def test_concurrent_replay_is_rejected(self):
+        guard = ReplayGuard()
+        def attempt(_):
+            try:
+                return guard.accept("client-a", "same-nonce")
+            except AuthenticationError:
+                return False
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            outcomes = list(pool.map(attempt, range(24)))
+        self.assertEqual(sum(outcomes), 1)
 
     def test_nonce_expiry_and_capacity(self):
         clock = FakeClock()
