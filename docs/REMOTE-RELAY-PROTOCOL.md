@@ -1,6 +1,6 @@
 # Remote relay protocol design
 
-**Status:** Design proposal only. No network listener, relay client, or hosted endpoint is implemented.
+**Status:** Bounded request-envelope codec and validation implemented locally. No network listener, relay client, broker, or hosted endpoint is implemented.
 
 ## Objective
 
@@ -22,7 +22,7 @@ Allow ChatGPT to reach a phone-resident Bridge without opening an inbound port o
 - MCP requests use correlation IDs and bounded JSON envelopes. The broker rejects unknown devices, oversized payloads, stale leases, duplicate request IDs, and unsupported protocol versions.
 - Device responses are correlated to the original request. Disconnects fail pending requests explicitly; they are never silently replayed.
 
-## Request envelope (conceptual)
+## Request envelope (implemented local codec)
 
 ```json
 {
@@ -38,7 +38,7 @@ Allow ChatGPT to reach a phone-resident Bridge without opening an inbound port o
 }
 ```
 
-This is a conceptual schema, not an implemented API. Production envelopes must include authenticated request binding and a replay-resistant nonce. Timestamps use a bounded skew window; request IDs/nonces are single-use.
+The local `termux_bridge.relay` module creates and validates this bounded envelope, enforces a 1 MiB default frame limit, 120-second maximum lifetime, exact field set, expected device ID, allowlisted tool/scope pairs, JSON depth/size limits, and expiry/skew checks. It is a codec/validator only: it does not authenticate a sender, persist replay state, establish a connection, route a message, or execute a tool. The HMAC request authenticator is a separate primitive and must be integrated at the transport boundary before any request is trusted. Request IDs/nonces still require durable or shared replay protection in a multi-process deployment.
 
 ## Pairing and identity
 
