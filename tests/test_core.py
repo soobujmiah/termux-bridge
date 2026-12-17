@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 from termux_bridge.core import BridgeCore, CoreError
 from termux_bridge.native_terminal import NativeTerminalExecutor
+from termux_bridge.job_executor import NativeJobExecutor
+from termux_bridge.jobs import JobStore
 from termux_bridge.policy import PermissionMode, PolicyContext
 from termux_bridge.sessions import NativeSessionManager
 
@@ -177,6 +179,32 @@ class CoreApiTests(unittest.TestCase):
                 {"command": "sleep 1", "timeout_seconds": 121},
             )
         self.assertEqual(caught.exception.code, "invalid_arguments")
+
+    def test_tracked_jobs_are_gated_and_workspace_policy_is_enforced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context = PolicyContext(
+                mode=PermissionMode.FULL_ACCESS,
+                allowed_environments=("native",),
+                native_full_access_enabled=True,
+            )
+            terminal = NativeTerminalExecutor(enabled=True, default_cwd=directory)
+            jobs = NativeJobExecutor(JobStore(Path(directory) / "jobs.sqlite3"), terminal)
+            core = BridgeCore(policy_context=context, terminal_executor=terminal, job_executor=jobs)
+            try:
+                names = {item["name"] for item in core.list_tools()}
+                self.assertIn("bridge.job.submit", names)
+                with self.assertRaises(CoreError) as caught:
+                    core.call_tool("bridge.job.submit", {
+                        "command": "pwd", "cwd": "/sdcard"
+                    })
+                self.assertEqual(caught.exception.code, "working_directory_denied")
+                with self.assertRaises(CoreError) as caught:
+                    core.call_tool("bridge.job.submit", {
+                        "command": "pwd", "environment": "debian"
+                    })
+                self.assertEqual(caught.exception.code, "environment_not_allowed")
+            finally:
+                jobs.close()
 
 
 if __name__ == "__main__":
