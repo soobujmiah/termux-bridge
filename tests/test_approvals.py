@@ -110,7 +110,7 @@ class OwnerApprovalTests(unittest.TestCase):
             self.store.consume(
                 record.approval_id, owner_id="owner-a", device_id="device-a",
                 environment="native", operation="package_install",
-                plan_digest="a" * 64,
+                plan_digest=self.plan["plan_digest"],
             )
 
     def test_approval_record_is_immutable(self):
