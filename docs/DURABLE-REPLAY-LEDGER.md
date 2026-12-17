@@ -1,6 +1,6 @@
 # Durable Device-Side Replay Ledger
 
-**Status:** Implemented as a local SQLite primitive with tests. It is not yet wired into the remote device agent or relay.
+**Status:** Implemented as a local SQLite primitive with tests and integrated into the outbound device polling agent. Real Android/Termux persistence and crash-recovery validation remain pending.
 
 ## Purpose
 
@@ -28,7 +28,7 @@ The ledger stores request metadata and payload digests only. It does not store t
 
 ## Important limits
 
-- This is a device-side primitive only. A production gateway still needs its own durable request queue, nonce table, client/device grants, leases, and revocation store.
+- The device ledger is one layer of the design. The relay side separately implements a durable SQLite request queue, device nonce table, client/device grants, device registration, and revocation.
 - The ledger is not yet connected to a device polling loop or request signature verifier.
 - No remote endpoint or device background service has been created.
 - The current SQLite file is local state, not tamper-proof against a compromised Termux UID or rooted device.
