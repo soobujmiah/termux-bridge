@@ -36,6 +36,14 @@ The project owner has previously validated an Android device with Snapdragon 8s 
 
 Native Termux Vulkan tests have previously shown a software renderer (llvmpipe), while the Debian guest path showed Adreno 825 through Zink/Turnip. Do not collapse these into a generic "GPU supported" claim. Native and guest capabilities must be detected separately at runtime.
 
+## Android background execution and Wake Lock
+
+Background execution is best-effort and device-dependent. Native discovery may report the presence of `termux-wake-lock` and `termux-wake-unlock`, but executable presence does not prove that a Wake Lock is currently held. Discovery must never acquire or release a lock.
+
+When supported, Bridge may offer an owner-approved, optional Wake Lock for a bounded long-running job and release only the lock it acquired after the job ends. It must not silently change Android battery settings, request unrelated permissions, configure auto-start, or start/stop services. Android Force Stop, reboot, and OEM-specific process killing can still terminate work.
+
+Floating-window use is an optional user-managed workaround, not a requirement or reliability guarantee. Explain it when relevant, without assuming every user understands or can use it. Report battery-optimization exemption and OEM background policy as unknown unless a trustworthy platform-specific source verifies them. A Wake Lock is not a substitute for durable job state, bounded logs, checkpoints, and safe recovery.
+
 ## Capability response
 
 Each capability should report:
