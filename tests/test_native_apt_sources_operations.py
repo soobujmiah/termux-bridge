@@ -23,6 +23,42 @@ class NativeAptSourceTests(unittest.TestCase):
         self.assertEqual(len(src), 1)
         self.assertEqual(src[0].signed_by, "/prefix/etc/apt/keyrings/termux.gpg")
 
+    def test_apt_config_paths_resolve_against_apt_parent_directories(self):
+        from termux_bridge.native_apt_sources import parse_apt_configuration
+        config = '''
+Dir "/data/data/com.termux/files/usr";
+Dir::Etc "etc/apt";
+Dir::Etc::sourcelist "sources.list";
+Dir::Etc::sourceparts "sources.list.d";
+Dir::State "var/lib/apt";
+Dir::State::lists "lists";
+APT::Architecture "aarch64";
+APT::Architectures "all";
+'''
+        parsed = parse_apt_configuration(config, prefix="/data/data/com.termux/files/usr")
+        self.assertEqual(parsed.source_list, "/data/data/com.termux/files/usr/etc/apt/sources.list")
+        self.assertEqual(parsed.source_parts, "/data/data/com.termux/files/usr/etc/apt/sources.list.d")
+        self.assertEqual(parsed.lists_directory, "/data/data/com.termux/files/usr/var/lib/apt/lists")
+        self.assertEqual(parsed.architectures, ("aarch64", "all"))
+
+    def test_index_targets_and_package_origin_are_bound_exactly(self):
+        from termux_bridge.native_apt_sources import map_package_origin_to_index
+        source = parse_sources_text("deb https://packages.example/termux stable main\\n")[0]
+        target = parse_index_targets(
+            "URI: https://packages.example/termux\\nSuite: stable\\nComponent: main\\n"
+            "Architecture: aarch64\\nFilename: /prefix/lists/Packages.xz\\n"
+            "MetaKey: main/binary-aarch64/Packages\\nIdentifier: Packages\\n"
+        )
+        result = map_package_origin_to_index(
+            "https://packages.example/termux", (source,), target, architecture="aarch64"
+        )
+        self.assertEqual(result["status"], "mapped")
+        self.assertEqual(result["index"]["meta_key"], "main/binary-aarch64/Packages")
+        foreign = map_package_origin_to_index(
+            "https://evil.example/repo", (source,), target, architecture="aarch64"
+        )
+        self.assertEqual(foreign["status"], "blocked")
+
     def test_only_exactly_one_index_target_maps(self):
         src = parse_sources_text("deb https://packages.example/termux stable main\n")[0]
         target = ("URI: https://packages.example/termux\nSuite: stable\nComponent: main\n"
