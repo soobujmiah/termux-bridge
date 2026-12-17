@@ -1,13 +1,13 @@
 # Termux Bridge — Post-merge Repository Audit
 
 **Audit date:** 2026-12-17  
-**Audited baseline:** `main` after PR #10 (merge commit `9b274428fa69736225d6989a2d9865da4395557c`)  
-**Validation:** [Main CI run #50119184184](https://github.com/soobujmiah/termux-bridge/actions/runs/50119184184) — success, Python 3.11–3.14 matrix plus MCP SDK stdio integration.  
+**Audited baseline:** `main` after PR #11 (merge commit `31286830a0489a06eaf47400aeeb1de1e4fd9bf7`; documentation refresh follows)  
+**Validation:** [Main CI run #50120214313](https://github.com/soobujmiah/termux-bridge/actions/runs/50120214313) — pending at audit refresh; previous main CI run #50119312864 passed after PR #10.  
 **Scope:** all merged PRs #1–#6, tracked repository inventory, Core, policy, Native execution, Ternux discovery, jobs/sessions, APT planning, relay, OAuth/MCP gateway, tests, CI, documentation, release posture.
 
 ## 1. Executive result
 
-Implementation/documentation PRs #1–#6, follow-up hardening/integration PRs #8–#9, and the Ternux storage-isolation discovery PR #10 have been merged in dependency order. The executable product is now present on the default `main` branch; a fresh clone of `main` contains the Python package, tests, workflow, scripts and project documentation.
+Implementation/documentation PRs #1–#6, follow-up hardening/integration PRs #8–#9, the Ternux storage-isolation discovery PR #10, and the PTY concurrency fix PR #11 have been merged in dependency order. The executable product is now present on the default `main` branch; a fresh clone of `main` contains the Python package, tests, workflow, scripts and project documentation.
 
 This is an integration milestone, **not a production or device-acceptance milestone**. CI passes on Ubuntu. The repository still lacks verified Ternux guest command execution, a trusted Android owner-confirmation UI, an executable package-install workflow, production OAuth/CIMD/mTLS configuration, and a real ChatGPT-to-device end-to-end acceptance run.
 
@@ -26,6 +26,7 @@ The accepted product boundary is Ternux-first: Native Termux is the required And
 | #5 | Android preflight and acceptance runbook | Merged into session-ownership branch, then included in `main` |
 | #6 | Ternux-first baseline, adaptive discovery and dependency planning | Merged into session-ownership branch, then included in `main` |
 | #10 | Detect Ternux's explicit no-shared-storage guest execution feature; keep Bridge execution disabled pending its own owner-approved adapter | Merged into `main` at `9b274428` |
+| #11 | Remove manager-wide PTY read lock contention with per-session read/write locks and lifecycle-safe disposal | Merged into `main` at `31286830` |
 
 All six are closed as merged. The final main merge commit is `34807e4b4cc311828d568da3dd98b0da8b430f42`.
 
@@ -95,7 +96,7 @@ Do not represent the current approval reference field as a complete owner-approv
 
 ### P1 — PTY contention and subprocess environment
 
-- `NativeSessionManager.read()` holds the manager-wide lock while waiting in `select()` (up to the configured wait). A slow read can block unrelated session writes, closes and lifecycle operations. Writes also hold the same lock while draining a non-blocking PTY descriptor; backpressure handling needs bounded readiness waits and dedicated concurrency tests.
+- Resolved by PR #11: `NativeSessionManager.read()` no longer holds the manager-wide lock while waiting in `select()`. Per-session read and write locks serialize same-direction I/O without blocking input to the same PTY or lifecycle operations on unrelated sessions. Close and idle expiry detach sessions before waiting for in-flight I/O and closing file descriptors. Regression tests cover same-session wakeup and unrelated-session write/close. Bounded PTY write backpressure remains a separate follow-up.
 - Job and PTY subprocesses inherit the Bridge process environment (`env=None`). Review a minimal environment policy and explicit handling of required Termux variables before production remote execution; avoid accidentally forwarding unrelated credentials or service tokens.
 - Process-group cleanup does not provide full descendant containment. Resource quotas, detached-child handling, checkpoint/recovery and safe package-manager cancellation remain incomplete.
 
