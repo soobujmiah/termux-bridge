@@ -373,5 +373,66 @@ class DevicePollingAgentTests(unittest.TestCase):
                 ledger.close()
 
 
+
+    def test_exited_remote_session_releases_ownership(self):
+        class SessionCore:
+            def __init__(self):
+                self.sessions = {}
+
+            def call_tool(self, name, arguments):
+                if name == "bridge.terminal.session.start":
+                    self.sessions["session-exit-a"] = {
+                        "session_id": "session-exit-a", "status": "running"
+                    }
+                    return {"ok": True, "data": {"session_id": "session-exit-a"}}
+                if name == "bridge.terminal.session.read":
+                    self.sessions.pop(arguments["session_id"], None)
+                    return {
+                        "ok": True,
+                        "data": {"session_id": arguments["session_id"], "status": "exited"},
+                    }
+                if name == "bridge.terminal.session.list":
+                    return {"ok": True, "data": {"sessions": list(self.sessions.values())}}
+                return {"ok": True, "data": {"session_id": arguments.get("session_id")}}
+
+        core = SessionCore()
+        agent = DevicePollingAgent(
+            device_id="device-a", core=core, keystore=FakeKeyStore(),
+            grants=None, replay_ledger=None, transport=FakeTransport(None),
+            clock=lambda: 1000,
+        )
+        started = agent._dispatch_tool("client-a", "bridge.terminal.session.start", {})
+        self.assertTrue(started["ok"])
+        self.assertEqual(agent._session_owners, {"session-exit-a": "client-a"})
+
+        read = agent._dispatch_tool(
+            "client-a", "bridge.terminal.session.read",
+            {"session_id": "session-exit-a"},
+        )
+        self.assertEqual(read["data"]["status"], "exited")
+        self.assertEqual(agent._session_owners, {})
+
+        foreign = agent._dispatch_tool(
+            "client-b", "bridge.terminal.session.write",
+            {"session_id": "session-exit-a", "data": "whoami\\n"},
+        )
+        self.assertEqual(foreign["error"]["code"], "session_not_owned")
+
+    def test_session_list_prunes_ownership_for_naturally_removed_sessions(self):
+        class SessionCore:
+            def call_tool(self, name, arguments):
+                return {"ok": True, "data": {"sessions": []}}
+
+        agent = DevicePollingAgent(
+            device_id="device-a", core=SessionCore(), keystore=FakeKeyStore(),
+            grants=None, replay_ledger=None, transport=FakeTransport(None),
+            clock=lambda: 1000,
+        )
+        agent._session_owners["already-exited"] = "client-a"
+        listed = agent._dispatch_tool("client-a", "bridge.terminal.session.list", {})
+        self.assertEqual(listed["data"]["sessions"], [])
+        self.assertEqual(agent._session_owners, {})
+
+
 if __name__ == "__main__":
     unittest.main()
