@@ -1,0 +1,94 @@
+# Repository Audit — 2026-12-17
+
+**Scope:** Full tracked repository inventory, current development branch, PR #6/base relationship, core implementation, job/replay/relay persistence, Native/Ternux discovery, MCP adapters, tests, CI workflow, security/privacy documentation, release and branch posture.
+
+**Audited revision:** `e39ec85a8a6c718f052896e4f60ee5df83d1fb78`  
+**PR:** #6 — Draft, open, unmerged.  
+**Validation:** GitHub Actions run #492 passed 210 unit tests on Python 3.11–3.14 (6 skips per matrix) and 3 MCP SDK stdio integration tests. This is CI evidence only, not Android/device acceptance.
+
+## 1. Repository inventory and branch posture
+
+The audited feature branch contains 100 tracked files: 30 source files, 27 test files, 32 documentation files, plus workflow, packaging, legal drafts and preflight script.
+
+The default `main` branch currently contains only 17 files (README, contribution guide and 15 docs). It contains no `src/`, `tests/`, `pyproject.toml`, CI workflow or installable Python package. The implementation currently lives on `fix/phase-2-session-ownership` and the feature branch.
+
+PR #6 targets `fix/phase-2-session-ownership`, not `main`. The base branch is 280 commits ahead of main; the feature branch is 97 commits ahead of its PR base. Therefore, merging PR #6 would not by itself publish the implementation to the default branch. This is a release/integration blocker, but the PR target was not changed because retargeting would materially expand the diff and needs an explicit branch-integration decision.
+
+All listed repository branches report `protected=false`. There are no enforced branch protections visible in the branch metadata. The repository has no published GitHub releases. A project license is still unselected.
+
+## 2. Work completed during this audit
+
+- Added read-only Native Termux `pkg` detection and deterministic dependency-plan preview. It never invokes a package manager. Unknown source, version, transitive dependency and storage metadata deliberately produce `preview_only_blocked` and `approval_eligible=false`.
+- Added Core and local MCP registration plus tests for the dependency-plan preview.
+- Fixed relay response persistence: the protocol accepted `interrupted`, but the SQLite status constraint did not. Added a transactional migration that preserves existing relay rows and supports the new terminal state.
+- Included interrupted relay records in retention cleanup.
+- Fixed replay-ledger retention so expired `accepted` claims are eventually pruned after the retention window. Unexpired accepted claims remain consumed, preserving at-most-once semantics.
+- Routed recovery messages through the ordinary bounded job-log path.
+- Kept the executor single-instance lock held until every job worker exits, even if a bounded shutdown join returns before a worker finishes.
+- Fixed the new MCP tool's stale expected-tool tests and corrected invalid Guest target validation.
+- Reconciled stale README, roadmap, security, capability and MCP API status descriptions.
+- Updated PR #6 description with the current implementation limits and latest validation.
+
+## 3. Findings and priority
+
+### P0 — Default-branch integration gap
+
+The default branch does not contain the executable product. A fresh clone of `main` cannot install or run Termux Bridge. PR #6 is based on a non-default branch, so the work needs a deliberate integration path back to `main` after review. Do not blindly retarget the current PR: first prepare and inspect a separate integration plan/diff.
+
+### P1 — Branch governance and security automation
+
+- All branches report unprotected. Require CI before merge and protect `main` against direct pushes.
+- Current CI compiles Python, checks shell syntax, runs unittest across four Python versions and performs MCP SDK stdio integration. It does not run lint/format, type checking, coverage thresholds, static security analysis, secret scanning or dependency vulnerability auditing.
+- Dependabot weekly updates are configured, but that is not a substitute for security scanning or a reviewed dependency policy.
+- Code-scanning and Dependabot alert inventory could not be independently verified during this audit; do not interpret that as zero alerts.
+
+### P1 — Broad Native Full Access boundary
+
+The local Full Access grant intentionally enables arbitrary shell commands with the Termux app UID's accessible permissions. This is substantially broader than per-operation approval and can bypass structured-operation approval gates. Existing local confirmation and remote client grants reduce exposure, but this remains a high-risk capability. Keep it disabled by default and do not expose it to untrusted clients. No command-level approval layer currently makes arbitrary shell commands safe.
+
+### P2 — Dependency planning is only a preview
+
+The new planner confirms the Native Termux `pkg` executable, validates package identifiers and creates a stable digest. It does not inspect trusted repository metadata, resolve candidate versions or dependency trees, measure download/install sizes, check free disk space, or create a durable immutable approval record. It must remain blocked from approval and execution. Guest planning/execution is not available until a documented Ternux execution adapter and contract tests exist.
+
+The dependency-plan tool is currently available through local stdio only. The remote relay allowlists and hosted MCP gateway do not yet expose it. Remote ChatGPT access to dependency planning needs explicit scope, relay, device-agent and gateway wiring before it can be used end-to-end.
+
+### P2 — Job and session lifecycle limitations
+
+- Job stdout/stderr logs are bounded but not secret-redacted. Sensitive command output can be retained and returned to an AI client.
+- Shell subprocesses inherit the Bridge process environment (`env=None`). Review whether a controlled environment allowlist is needed before production remote execution.
+- Job progress is not implemented; the system correctly avoids fabricating percentages.
+- Restart reconciliation marks old jobs interrupted but cannot determine whether their child process survived. It does not resume, reattach or kill unknown survivors.
+- Cancellation remains best-effort. Package-manager interruption safety is not implemented.
+- PTY reads hold the session manager lock while waiting in `select` (up to the configured wait limit), which can block concurrent session writes/closes. Large writes to a non-blocking PTY master may also encounter backpressure; these concurrency/backpressure paths need dedicated tests.
+- Resource quotas, descendant containment beyond process groups, checkpointing and artifact retrieval are incomplete.
+
+### P2 — Ternux and device acceptance gap
+
+The Ternux adapter currently performs read-only v3 discovery. It does not yet provide a stable, versioned guest-execution contract or package-manager delegation. The mandatory Ternux base is a product requirement, but actual guest workload execution remains unimplemented. Real Ternux schema fixtures, Android acceptance, GUI/GPU workload qualification and device-side security validation remain open.
+
+### P2 — Audit and approval gap
+
+The audit module currently provides redaction helpers and an event model; durable tamper-evident audit storage is not wired into the execution/relay path. Trusted owner approval UX and immutable plan-to-execution binding remain unimplemented. Do not describe the current `approval_ref` field as a complete approval system.
+
+### P3 — Release and documentation readiness
+
+- License selection is still open.
+- Security reporting contact/operator details and legal policy placeholders must be completed before public launch.
+- No production release exists.
+- MCP/remote ChatGPT integration, artifact handoff and Android acceptance remain incomplete.
+- Documentation had stale claims about job execution, restart reconciliation and dependency planning; these were reconciled in this audit. Keep future status changes synchronized with implementation and CI evidence.
+
+## 4. Recommended next implementation order
+
+1. **Close the remote/local dependency-plan contract gap:** expose the read-only plan through authenticated relay scopes and the hosted MCP gateway, with negative tests for missing local grants and unsupported tools. Do not add installation yet.
+2. **Trusted approval primitive:** store immutable plan digest, owner identity, target environment, exact package/source/version set, side effects, expiry and one-time consumption. A changed plan must invalidate approval.
+3. **Trusted package metadata adapter:** verify configured repository identity and metadata freshness; resolve exact candidates and dependencies; obtain disk-space evidence. Unknown values continue to fail closed.
+4. **Native-only install executor:** only after approval is verified; run as a tracked job, use bounded output, safe cancellation semantics and post-install executable/version/smoke-test verification.
+5. **Ternux guest adapter:** first confirm the supported public execution interface and build schema/contract fixtures; then implement a separate guest executor. Never infer guest execution from read-only status probes.
+6. **Job/session hardening:** secret redaction, controlled subprocess environment, PTY lock/backpressure fixes, stronger descendant ownership and resource limits.
+7. **Security/quality CI:** add formatting/lint, static typing, coverage, secret scan, dependency audit and static security checks; protect branches and require checks.
+8. **Branch integration and device acceptance:** plan a reviewed integration from the development base into `main`, then perform owner-controlled Android/Ternux acceptance. No device lifecycle action without explicit approval.
+
+## 5. Explicitly not performed
+
+No PR merge or retarget, no Ternux source change, no Android device command, package installation, Keystore creation, Full Access grant, service startup/restart, guest/display lifecycle change, relay deployment, reboot or shared-storage scan was performed.
