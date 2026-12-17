@@ -165,7 +165,7 @@ class TernuxGuestExecutionAdapter:
             raise GuestExecutionError("argv_length_invalid")
         if any(
             not isinstance(item, str) or not item or len(item) > _MAX_ARG_LENGTH
-            or "\\x00" in item for item in argv
+            or chr(0) in item for item in argv
         ):
             raise GuestExecutionError("argv_item_invalid")
         return argv
