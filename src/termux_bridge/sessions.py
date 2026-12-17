@@ -295,6 +295,7 @@ class NativeSessionManager:
                 session.last_activity = time.monotonic()
                 if time.monotonic() >= deadline:
                     break
+            session.last_activity = time.monotonic()
             # If more bytes are immediately available, report truncation without
             # draining them; the next read call can retrieve the remaining output.
             if total >= limit:
