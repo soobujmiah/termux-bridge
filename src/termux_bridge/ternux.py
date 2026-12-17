@@ -206,7 +206,7 @@ class TernuxAdapter:
         boot_result = self.runner.run(BOOT_STATUS_ARGV)
         probes.append(ProbeResult(BOOT_STATUS_ARGV, boot_result.status, boot_result.returncode,
                                   boot_result.stdout, boot_result.stderr, boot_result.error))
-        boot_match = (re.search(r"\\bautostart\\s+is\\s+(enabled|disabled)\\b",
+        boot_match = (re.search(r"\bautostart\s+is\s+(enabled|disabled)\b",
                                 boot_result.stdout, re.IGNORECASE)
                       if boot_result.status == "ok" else None)
         if boot_match:
