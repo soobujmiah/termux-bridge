@@ -12,6 +12,8 @@ import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from .native_apt_attestor import verify_inrelease_signature
+
 _CLEAR_SIGNED = re.compile(
     r"\A-----BEGIN PGP SIGNED MESSAGE-----\r?\n"
     r"(?:[^\r\n]*\r?\n)*?\r?\n"
@@ -33,6 +35,8 @@ class IndexHashAttestation:
     actual_sha256: str | None
     expected_size: int | None
     actual_size: int | None
+    signer_fingerprint: str | None
+    release_sha256: str | None
     blockers: tuple[str, ...]
 
     def to_dict(self) -> dict[str, object]:
@@ -54,7 +58,10 @@ def verify_release_index_hash(
     index_file: str | os.PathLike[str],
     *,
     release_path: str,
-    signature_verified: bool,
+    keyrings: tuple[str | os.PathLike[str], ...] | list[str | os.PathLike[str]],
+    allowed_fingerprints: tuple[str, ...] | list[str],
+    run=None,
+    clock=None,
 ) -> IndexHashAttestation:
     """Compare one exact repository-relative index path with Release SHA256."""
     release = Path(release_file)
@@ -63,14 +70,24 @@ def verify_release_index_hash(
     expected_hash = actual_hash = None
     expected_size = actual_size = None
 
-    if signature_verified is not True:
-        blockers.append("inrelease_signature_not_verified")
     if release.is_symlink() or not release.is_file():
         blockers.append("inrelease_file_missing_or_symlink")
     if index.is_symlink() or not index.is_file():
         blockers.append("packages_index_missing_or_symlink")
     if not isinstance(release_path, str) or not release_path or release_path.startswith("/") or ".." in Path(release_path).parts:
         blockers.append("release_index_path_invalid")
+
+    signature = None
+    if not blockers:
+        kwargs = {"keyrings": keyrings, "allowed_fingerprints": allowed_fingerprints}
+        if run is not None:
+            kwargs["run"] = run
+        if clock is not None:
+            kwargs["clock"] = clock
+        signature = verify_inrelease_signature(release, **kwargs)
+        blockers.extend(signature.blockers)
+        if signature.status != "verified":
+            blockers.append("inrelease_signature_not_verified")
 
     payload = None
     if "inrelease_file_missing_or_symlink" not in blockers:
@@ -125,5 +142,7 @@ def verify_release_index_hash(
         actual_sha256=actual_hash,
         expected_size=expected_size,
         actual_size=actual_size,
-        blockers=unique,
+        signer_fingerprint=signature.signer_fingerprint if signature else None,
+        release_sha256=signature.release_sha256 if signature else None,
+        blockers=tuple(sorted(set(blockers))),
     )
