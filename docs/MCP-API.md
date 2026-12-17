@@ -1,6 +1,6 @@
 # MCP Interface and Provider Adapter Contract
 
-**Status:** Local stdio adapter and initial Native tracked-job tools implemented behind the device-local Full Access grant. Hosted ChatGPT adapter, production remote endpoint, dependency planning/install, and restart recovery remain incomplete.
+**Status:** Local stdio adapter, Native tracked-job tools, conservative job restart reconciliation, and read-only Native dependency-plan preview are implemented. The remote Streamable HTTP gateway and device relay have implementation prototypes, but production ChatGPT acceptance, trusted approval, package installation, and Ternux guest execution remain incomplete.
 
 ### Dependency plan preview
 
@@ -12,7 +12,7 @@ MCP is the primary interoperability boundary, not the whole product. The device 
 
 ## Implemented transport profile
 
-- **Local stdio:** implemented through the optional official Python MCP SDK extra. Exposes the currently implemented local inspection/policy tools and conditional terminal/session tools when locally enabled. Suitable for local MCP host/Inspector testing, not a direct connection from the ChatGPT Android app.
+- **Local stdio:** implemented through the optional official Python MCP SDK extra. Exposes read-only inspection, policy preview, and dependency-plan preview, plus conditional terminal/session/job tools when locally enabled. Suitable for local MCP host/Inspector testing, not a direct connection from the ChatGPT Android app.
 - **Remote Streamable HTTP:** required for a hosted ChatGPT MCP app; production acceptance remains pending.
 - **Device-initiated relay/tunnel:** required to reach the Android process without opening a public listener on the phone; end-to-end production acceptance remains pending.
 - **Secure tunnel:** may be used only where the provider officially supports it and after identity/policy boundaries are verified.
@@ -37,7 +37,7 @@ Never expose a raw device shell or unauthenticated listener.
 | bridge_job_logs | Retrieve bounded job output | Implemented; output is not yet redacted |
 | bridge_job_cancel | Cancel a Bridge-owned job process group | Implemented, best-effort |
 | dependency_discover | Discover package managers, installed tools and versions | Planned |
-| dependency_plan | Resolve a requested toolchain to compatible environment/package plan | Planned |
+| bridge.dependency.plan | Preview a Native Termux package plan with deterministic digest | Implemented; blocked until trusted metadata and estimates are available |
 | dependency_approve | Approve an exact immutable installation plan | Planned |
 | dependency_install | Execute the approved plan as a tracked job | Not implemented |
 | job_wait | Wait for completion with streaming notifications | Planned |
@@ -79,7 +79,7 @@ A command request includes explicit environment, non-empty argv array, optional 
 
 Each job has an opaque ID, owner client, environment, action type, timestamps, state, exit status, bounded output, approval reference, and artifact references. Clients may inspect/cancel only their own jobs unless owner policy explicitly grants administration.
 
-The current implementation includes SQLite-backed owner-scoped job records and a Native-only executor exposed through MCP when device-local Full Access is enabled. It starts bounded-timeout shell jobs, stores bounded stdout/stderr logs, returns status and exit information, and supports best-effort cancellation of the job-owned process group. On Bridge startup, a single-instance OS lock protects reconciliation of stale `running` records into the terminal `interrupted` state. This state explicitly means the Bridge lost process ownership; the old child may still be running, and Bridge neither resumes nor kills it. The lock prevents a second Bridge executor from misclassifying another live instance's jobs. Logs are bounded but not yet secret-redacted. Measured progress, approved package-manager plans, and parent-task resumption remain unimplemented. Those remain separate orchestration work.
+The current implementation includes SQLite-backed owner-scoped job records and a Native-only executor exposed through MCP when device-local Full Access is enabled. It starts bounded-timeout shell jobs, stores bounded stdout/stderr logs, returns status and exit information, and supports best-effort cancellation of the job-owned process group. On Bridge startup, a single-instance OS lock protects reconciliation of stale `running` records into the terminal `interrupted` state. This state explicitly means the Bridge lost process ownership; the old child may still be running, and Bridge neither resumes nor kills it. The lock remains held until all workers have exited. Recovery diagnostics obey the same log quota. Logs are bounded but not yet secret-redacted. Measured progress, approved package-manager plans, and parent-task resumption remain unimplemented.
 
 Cancellation is best-effort and must target only Bridge-owned processes. Package managers may have unsafe interruption points; cancellation must report whether the process was stopped and whether package state may need repair.
 
