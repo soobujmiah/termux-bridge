@@ -8,9 +8,16 @@ import sys
 from typing import Any
 
 from .models import Capability, CapabilityStatus, Environment
+from .runner import ReadOnlyCommandRunner
 
 
 TOOLS = ("python", "git", "node", "npm", "clang", "cmake", "make", "pkg", "termux-info")
+LIFECYCLE_TOOLS = (
+    "termux-wake-lock",
+    "termux-wake-unlock",
+    "termux-services",
+    "termux-boot",
+)
 GUI_TOOLS = (
     "termux-x11",
     "Xwayland",
@@ -71,11 +78,76 @@ def inspect_gui_display(*, environ: dict[str, str] | None = None) -> Capability:
     )
 
 
+def inspect_android_lifecycle(*, runner: ReadOnlyCommandRunner | None = None) -> Capability:
+    """Inspect Android/Termux background-lifecycle affordances without mutation.
+
+    Wake Lock executables are evidence that the feature is installed, not that
+    a lock is currently held. Battery-optimization exemption and OEM process
+    policy are intentionally left unknown: this CLI probe cannot establish
+    either safely or reliably.
+    """
+    tools = {name: shutil.which(name) for name in LIFECYCLE_TOOLS}
+    installed = {name: path for name, path in tools.items() if path}
+    properties: dict[str, str | None] = {
+        "android_release": None,
+        "android_sdk": None,
+        "manufacturer": None,
+        "model": None,
+    }
+    getprop = shutil.which("getprop")
+    probe = runner or ReadOnlyCommandRunner(timeout_seconds=2.0, output_limit_bytes=4096)
+    if getprop:
+        for key, prop in (
+            ("android_release", "ro.build.version.release"),
+            ("android_sdk", "ro.build.version.sdk"),
+            ("manufacturer", "ro.product.manufacturer"),
+            ("model", "ro.product.model"),
+        ):
+            result = probe.run((getprop, prop))
+            if result.status == "ok":
+                value = result.stdout.strip()
+                properties[key] = value[:128] if value else None
+
+    wake_lock_available = bool(installed.get("termux-wake-lock") and installed.get("termux-wake-unlock"))
+    return Capability(
+        capability_id="native.android_background",
+        environment="native",
+        status=CapabilityStatus.AVAILABLE if wake_lock_available else CapabilityStatus.UNVERIFIED,
+        evidence=(
+            "Termux Wake Lock acquire/release commands are present. Their current "
+            "state is not inspected and no lock was acquired."
+            if wake_lock_available else
+            "Wake Lock support was not fully observed. No lifecycle command was executed."
+        ),
+        details={
+            "state": "wake_lock_commands_available" if wake_lock_available else "wake_lock_not_observed",
+            "android": properties,
+            "detected_tools": installed,
+            "wake_lock": {
+                "available": wake_lock_available,
+                "state": "unknown",
+                "acquired_by_discovery": False,
+            },
+            "battery_optimization_exemption": "unknown",
+            "oem_background_policy": "unknown",
+            "floating_window_guidance": "optional_user_managed_workaround",
+            "auto_start_support": "not_verified",
+            "lifecycle_mutated": False,
+            "limitations": [
+                "Wake Lock does not prevent force-stop, reboot, or every OEM background-kill policy.",
+                "Executable presence does not prove that a Wake Lock is currently held.",
+                "Floating-window behavior is device- and user-dependent.",
+            ],
+        },
+    )
+
+
 def inspect_native() -> tuple[Environment, list[Capability], dict[str, Any]]:
     prefix = os.environ.get("PREFIX", "")
     termux_home = os.environ.get("HOME", "")
     is_termux = bool(prefix.endswith("/com.termux/files/usr") or os.environ.get("TERMUX_VERSION"))
     tools = {name: shutil.which(name) for name in TOOLS}
+    lifecycle_tools = {name: shutil.which(name) for name in LIFECYCLE_TOOLS}
     details: dict[str, Any] = {
         "is_termux": is_termux,
         "prefix": prefix or None,
@@ -85,6 +157,7 @@ def inspect_native() -> tuple[Environment, list[Capability], dict[str, Any]]:
         "machine": platform.machine(),
         "python": sys.version.split()[0],
         "tools": tools,
+        "lifecycle_tools": lifecycle_tools,
     }
     env = Environment(
         environment_id="native",
@@ -115,5 +188,6 @@ def inspect_native() -> tuple[Environment, list[Capability], dict[str, Any]]:
             details={"prefix_present": bool(prefix), "termux_version_present": bool(os.environ.get("TERMUX_VERSION"))},
         ),
         inspect_gui_display(),
+        inspect_android_lifecycle(),
     ]
     return env, capabilities, details
