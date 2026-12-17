@@ -139,6 +139,14 @@ class ApprovalStore:
         digest = plan.get("plan_digest")
         if not isinstance(digest, str) or not _DIGEST.fullmatch(digest):
             raise ApprovalInvalid("plan_digest_invalid")
+        digest_payload = dict(plan)
+        digest_payload.pop("plan_digest", None)
+        digest_canonical = json.dumps(
+            digest_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+        calculated_digest = hashlib.sha256(digest_canonical.encode("utf-8")).hexdigest()
+        if not secrets.compare_digest(digest, calculated_digest):
+            raise ApprovalInvalid("plan_digest_payload_mismatch")
         canonical = json.dumps(plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         # Bind approval to the exact plan payload as well as its declared digest.
         plan_json = canonical

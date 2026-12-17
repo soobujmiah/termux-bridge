@@ -1,3 +1,5 @@
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,7 +24,6 @@ class OwnerApprovalTests(unittest.TestCase):
         )
         self.plan = {
             "schema_version": "1.0.0",
-            "plan_digest": "a" * 64,
             "environment": "native",
             "packages": ["git", "python"],
             "source": "https://packages.example/repo",
@@ -32,6 +33,8 @@ class OwnerApprovalTests(unittest.TestCase):
             "side_effects": ["download", "install", "run package scripts"],
             "approval_eligible": True,
         }
+        canonical = json.dumps(self.plan, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        self.plan["plan_digest"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     def tearDown(self):
         self.temp.cleanup()
@@ -73,7 +76,7 @@ class OwnerApprovalTests(unittest.TestCase):
         )
         for kwargs in (
             {"owner_id": "owner-b", "device_id": "device-a", "environment": "native",
-             "operation": "package_install", "plan_digest": "a" * 64},
+             "operation": "package_install", "plan_digest": self.plan["plan_digest"]},
             {"owner_id": "owner-a", "device_id": "device-b", "environment": "native",
              "operation": "package_install", "plan_digest": "a" * 64},
             {"owner_id": "owner-a", "device_id": "device-a", "environment": "debian",
@@ -140,8 +143,8 @@ class OwnerApprovalTests(unittest.TestCase):
                 environment="native", operation="package_install",
                 plan=self.plan, ttl_seconds=0,
             )
-        invalid = dict(self.plan, plan_digest="not-a-digest")
-        with self.assertRaises(ApprovalInvalid):
+        invalid = dict(self.plan, plan_digest="b" * 64)
+        with self.assertRaisesRegex(ApprovalInvalid, "plan_digest_payload_mismatch"):
             self.authority().issue(
                 environment="native", operation="package_install", plan=invalid,
             )
