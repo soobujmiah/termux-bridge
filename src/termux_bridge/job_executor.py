@@ -87,6 +87,9 @@ class NativeJobExecutor:
         except OSError as exc:
             self.store.transition(job_id, owner_id=self.owner_id, state=JobState.FAILED,
                                   error_code=f"spawn_{type(exc).__name__}")
+            with self._lock:
+                self._cancel.pop(job_id, None)
+                self._threads.pop(job_id, None)
             return
         with self._lock:
             self._processes[job_id] = process
@@ -140,6 +143,7 @@ class NativeJobExecutor:
             with self._lock:
                 self._processes.pop(job_id, None)
                 self._cancel.pop(job_id, None)
+                self._threads.pop(job_id, None)
 
     @staticmethod
     def _terminate(process: subprocess.Popen[bytes]) -> None:
