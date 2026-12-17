@@ -73,6 +73,8 @@ A command request includes explicit environment, non-empty argv array, optional 
 
 Each job has an opaque ID, owner client, environment, action type, timestamps, state, exit status, bounded output, approval reference, and artifact references. Clients may inspect/cancel only their own jobs unless owner policy explicitly grants administration.
 
+The current implementation includes a SQLite-backed storage foundation for owner-scoped job records, parent-job references, validated state transitions, immutable approval references, bounded JSON results, and bounded logs. It does not yet spawn or recover processes, execute package operations, or resume parent tasks. Those remain separate orchestration work.
+
 Cancellation is best-effort and must target only Bridge-owned processes. Package managers may have unsafe interruption points; cancellation must report whether the process was stopped and whether package state may need repair.
 
 Artifacts must be created inside Bridge-managed output roots, have size/type limits, and be retrievable through supported client surfaces. Never return guessed local file paths as downloadable links.
