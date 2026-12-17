@@ -2,6 +2,7 @@ import hashlib
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from termux_bridge.native_apt_index import verify_release_index_hash
 
@@ -18,6 +19,8 @@ class ReleaseIndexAttestorTests(unittest.TestCase):
         self.release.write_text(
             "-----BEGIN PGP SIGNED MESSAGE-----\n"
             "Hash: SHA256\n\n"
+            "Date: Thu, 17 Dec 2026 10:00:00 UTC\n"
+            "Valid-Until: Thu, 24 Dec 2026 10:00:00 UTC\n"
             "Origin: Termux\n"
             "SHA256:\n"
             f" {digest} {len(self.content)} main/binary-aarch64/Packages.xz\n"
@@ -26,15 +29,30 @@ class ReleaseIndexAttestorTests(unittest.TestCase):
             "-----END PGP SIGNATURE-----\n",
             encoding="utf-8",
         )
+        self.keyring = self.root / "trusted.gpg"
+        self.keyring.write_bytes(b"test-keyring")
+        self.fingerprint = "A" * 40
+        self.now = 1797505200
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def runner(self, returncode=0):
+        def run(argv, timeout=10.0):
+            return SimpleNamespace(
+                returncode=returncode,
+                stdout=f"[GNUPG:] VALIDSIG {self.fingerprint} 20261217 0 4 0 1 8 00 {self.fingerprint}\n",
+                stderr="",
+            )
+        return run
 
     def verify(self, **kwargs):
         return verify_release_index_hash(
             self.release, self.index,
             release_path="main/binary-aarch64/Packages.xz",
-            signature_verified=True, **kwargs,
+            keyrings=[self.keyring],
+            allowed_fingerprints=[self.fingerprint],
+            run=self.runner(), clock=lambda: self.now, **kwargs,
         )
 
     def test_exact_signed_release_hash_and_size(self):
@@ -42,14 +60,22 @@ class ReleaseIndexAttestorTests(unittest.TestCase):
         self.assertEqual(result.status, "verified")
         self.assertEqual(result.expected_sha256, hashlib.sha256(self.content).hexdigest())
         self.assertEqual(result.actual_size, len(self.content))
+        self.assertEqual(result.signer_fingerprint, self.fingerprint)
+        self.assertTrue(result.release_sha256)
 
-    def test_signature_attestation_is_mandatory(self):
+    def test_signature_failure_blocks_index(self):
+        result = self.verify(run=self.runner(returncode=1))
+        self.assertEqual(result.status, "blocked")
+        self.assertIn("inrelease_signature_verification_failed", result.blockers)
+
+    def test_wrong_signer_blocks_index(self):
         result = verify_release_index_hash(
             self.release, self.index,
             release_path="main/binary-aarch64/Packages.xz",
-            signature_verified=False,
+            keyrings=[self.keyring], allowed_fingerprints=["B" * 40],
+            run=self.runner(), clock=lambda: self.now,
         )
-        self.assertIn("inrelease_signature_not_verified", result.blockers)
+        self.assertIn("signing_fingerprint_not_allowlisted", result.blockers)
 
     def test_hash_mismatch_is_rejected(self):
         self.index.write_bytes(b"tampered")
@@ -64,14 +90,16 @@ class ReleaseIndexAttestorTests(unittest.TestCase):
     def test_missing_release_entry_is_rejected(self):
         result = verify_release_index_hash(
             self.release, self.index, release_path="main/binary-arm/Packages",
-            signature_verified=True,
+            keyrings=[self.keyring], allowed_fingerprints=[self.fingerprint],
+            run=self.runner(), clock=lambda: self.now,
         )
         self.assertIn("release_sha256_entry_missing", result.blockers)
 
     def test_unsafe_relative_path_is_rejected(self):
         result = verify_release_index_hash(
             self.release, self.index, release_path="../Packages",
-            signature_verified=True,
+            keyrings=[self.keyring], allowed_fingerprints=[self.fingerprint],
+            run=self.runner(), clock=lambda: self.now,
         )
         self.assertIn("release_index_path_invalid", result.blockers)
 
@@ -79,9 +107,9 @@ class ReleaseIndexAttestorTests(unittest.TestCase):
         link = self.root / "Packages-link"
         link.symlink_to(self.index)
         result = verify_release_index_hash(
-            self.release, link,
-            release_path="main/binary-aarch64/Packages.xz",
-            signature_verified=True,
+            self.release, link, release_path="main/binary-aarch64/Packages.xz",
+            keyrings=[self.keyring], allowed_fingerprints=[self.fingerprint],
+            run=self.runner(), clock=lambda: self.now,
         )
         self.assertIn("packages_index_missing_or_symlink", result.blockers)
 
