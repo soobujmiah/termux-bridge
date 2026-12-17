@@ -21,12 +21,12 @@ from typing import Callable, Sequence
 
 
 _PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.:-]{0,127}$")
-_POLICY_CANDIDATE = re.compile(r"^\\s*Candidate:\\s*(\\S+)", re.MULTILINE)
-_POLICY_ORIGIN = re.compile(r"^\\s*\\d+\\s+(https?://\\S+)", re.MULTILINE)
-_INST = re.compile(r"^Inst\\s+(\\S+)\\s+\\((\\S+)(?:\\s+([^)]*))?\\)", re.MULTILINE)
-_SIZE = r"([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*(B|kB|MB|GB|KiB|MiB|GiB)"
-_NEED_GET = re.compile(r"Need to get\\s+" + _SIZE + r"\\s+of archives?\\.", re.IGNORECASE)
-_AFTER = re.compile(r"After this operation,\\s+" + _SIZE + r"\\s+of additional disk space will be used\\.", re.IGNORECASE)
+_POLICY_CANDIDATE = re.compile(r"^\s*Candidate:\s*(\S+)", re.MULTILINE)
+_POLICY_ORIGIN = re.compile(r"^\s*\d+\s+(https?://\S+)", re.MULTILINE)
+_INST = re.compile(r"^Inst\s+(\S+)\s+\((\S+)(?:\s+([^)]*))?\)", re.MULTILINE)
+_SIZE = r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*(B|kB|MB|GB|KiB|MiB|GiB)"
+_NEED_GET = re.compile(r"Need to get\s+" + _SIZE + r"\s+of archives?\.", re.IGNORECASE)
+_AFTER = re.compile(r"After this operation,\s+" + _SIZE + r"\s+of additional disk space will be used\.", re.IGNORECASE)
 
 
 def _bytes(match: re.Match[str] | None) -> int | None:
@@ -38,7 +38,7 @@ def _bytes(match: re.Match[str] | None) -> int | None:
     return int(amount * multiplier)
 
 
-_CONFIG_TRUE = re.compile(r'^\\s*(?:Acquire::AllowInsecureRepositories|Acquire::AllowDowngradeToInsecureRepositories|APT::Get::AllowUnauthenticated)\\s+"?(?:true|1)"?\\s*;', re.IGNORECASE)
+_CONFIG_TRUE = re.compile(r'^\s*(?:Acquire::AllowInsecureRepositories|Acquire::AllowDowngradeToInsecureRepositories|APT::Get::AllowUnauthenticated)\s+"?(?:true|1)"?\s*;', re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -84,7 +84,7 @@ class NativeMetadataResult:
 def _native_command_environment() -> dict[str, str]:
     """Build a minimal Termux command environment; do not inherit loader/APT overrides."""
     prefix = os.environ.get("PREFIX", "/data/data/com.termux/files/usr")
-    if not os.path.isabs(prefix) or ":" in prefix or "\\x00" in prefix:
+    if not os.path.isabs(prefix) or ":" in prefix or "\x00" in prefix:
         raise RuntimeError("unsafe_native_termux_prefix")
     return {
         "PATH": f"{prefix}/bin:/system/bin:/system/xbin",
@@ -113,10 +113,10 @@ def _parse_policy(text: str, requested: Sequence[str]) -> tuple[list[ResolvedPac
     resolved: list[ResolvedPackage] = []
     origins: set[str] = set()
     missing: list[str] = []
-    blocks = re.split(r"(?m)^(?=[A-Za-z0-9][A-Za-z0-9+_.:-]*:\\s*$)", text)
+    blocks = re.split(r"(?m)^(?=[A-Za-z0-9][A-Za-z0-9+_.:-]*:\s*$)", text)
     by_name: dict[str, str] = {}
     for block in blocks:
-        first = re.match(r"(?m)^([A-Za-z0-9][A-Za-z0-9+_.:-]*):\\s*$", block)
+        first = re.match(r"(?m)^([A-Za-z0-9][A-Za-z0-9+_.:-]*):\s*$", block)
         if first:
             by_name[first.group(1)] = block
     for name in requested:

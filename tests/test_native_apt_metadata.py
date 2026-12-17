@@ -23,7 +23,7 @@ class NativeAptMetadataTests(unittest.TestCase):
 
     def run_factory(self, *, config=None, policy=None, simulation=None):
         responses = {
-            "apt-config": config or CommandResult(0, 'Acquire::AllowInsecureRepositories "false";\\n'),
+            "apt-config": config or CommandResult(0, 'Acquire::AllowInsecureRepositories "false";\n'),
             "apt-cache": policy or CommandResult(0, """git:
   Installed: (none)
   Candidate: 2.50.0
@@ -61,7 +61,7 @@ After this operation, 4096 B of additional disk space will be used.
 
     def test_insecure_apt_configuration_blocks_metadata(self):
         result = self.resolve(config=CommandResult(
-            0, 'Acquire::AllowInsecureRepositories "true";\\n'
+            0, 'Acquire::AllowInsecureRepositories "true";\n'
         ))
         self.assertIn("apt_insecure_repository_option_enabled", result.blockers)
         self.assertFalse(result.approval_eligible)
@@ -76,7 +76,7 @@ After this operation, 4096 B of additional disk space will be used.
         self.assertIn("apt_metadata_stale", result.blockers)
 
     def test_missing_candidate_or_origin_blocks(self):
-        result = self.resolve(policy=CommandResult(0, "git:\\n  Candidate: (none)\\n"))
+        result = self.resolve(policy=CommandResult(0, "git:\n  Candidate: (none)\n"))
         self.assertIn("candidate_or_repository_origin_unresolved", result.blockers)
 
     def test_failed_simulation_blocks_dependency_and_storage_claims(self):
@@ -86,7 +86,7 @@ After this operation, 4096 B of additional disk space will be used.
         self.assertIn("apt_dependency_simulation_failed", result.blockers)
 
     def test_missing_size_lines_blocks_estimates(self):
-        result = self.resolve(simulation=CommandResult(0, "Inst git (2.50.0 stable)\\n"))
+        result = self.resolve(simulation=CommandResult(0, "Inst git (2.50.0 stable)\n"))
         self.assertIn("storage_or_download_estimate_unavailable", result.blockers)
 
     def test_insufficient_storage_is_reported(self):
@@ -113,9 +113,9 @@ After this operation, 4096 B of additional disk space will be used.
     def test_parses_kilobyte_and_megabyte_simulation_sizes(self):
         result = self.resolve(simulation=CommandResult(
             0,
-            "Inst git (2.50.0 stable [aarch64])\\n"
-            "Need to get 1.5 MB of archives.\\n"
-            "After this operation, 2.25 MiB of additional disk space will be used.\\n",
+            "Inst git (2.50.0 stable [aarch64])\n"
+            "Need to get 1.5 MB of archives.\n"
+            "After this operation, 2.25 MiB of additional disk space will be used.\n",
         ))
         self.assertEqual(result.download_bytes, 1_500_000)
         self.assertEqual(result.additional_disk_bytes, int(2.25 * 1024 * 1024))
