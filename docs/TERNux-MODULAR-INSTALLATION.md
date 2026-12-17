@@ -79,6 +79,12 @@ Distinguish detected from installed, installed from healthy, available from veri
 
 No additional guest, service, root action or package installation starts implicitly. Existing components are not removed or modified to make the environment appear more modular.
 
+## Shared-storage execution boundary
+
+Bridge's default policy denies shared Android storage and SD-card access. The current upstream `tx distro exec NAME -- COMMAND` path calls Ternux's guest login helper, which automatically binds `/sdcard` when available. Therefore this command is not safe to expose to an AI-controlled shell yet, even though the CLI syntax is documented.
+
+Guest execution remains disabled until Ternux publishes and tests an explicit no-shared-storage execution option, or a separate narrowly scoped storage grant is implemented and approved. Bridge must not work around this by calling `proot-distro login` directly, must not enumerate shared storage during discovery, and must not treat Android storage permission as owner consent for AI access.
+
 ## Root and NPU boundaries
 
 Standard operation is unrooted. Bridge never invokes su or requests root by default. Any future root-aware feature must be documented by Ternux, separately selected and confirmed locally.
