@@ -4,6 +4,7 @@
 set -Eeuo pipefail
 
 failures=0
+PYTHON_BIN="$(command -v python || command -v python3 || true)"
 printf '%s\n' "Termux Bridge — Android preflight (read-only)"
 printf '%s\n' "No key generation, permission changes, package installation, or service actions."
 
@@ -44,7 +45,7 @@ fi
 if command -v termux-bridge >/dev/null 2>&1; then
   printf '%s\n' "Running read-only capability inspection..."
   if inspect_json="$(termux-bridge inspect --json 2>&1)"; then
-    printf '%s' "$inspect_json" | python -c '
+    printf '%s' "$inspect_json" | "$PYTHON_BIN" -c '
 import json, sys
 data = json.load(sys.stdin)
 print("bridge_version=" + str(data.get("bridge_version", "unknown")))
