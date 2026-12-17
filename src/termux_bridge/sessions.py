@@ -17,7 +17,7 @@ import subprocess
 import threading
 import time
 import termios
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 
@@ -30,6 +30,8 @@ class _Session:
     shell: str
     created_at: float
     last_activity: float
+    read_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    write_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,8 @@ class NativeSessionManager:
         self.idle_timeout_seconds = idle_timeout_seconds
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.RLock()
+        self._close_all_lock = threading.Lock()
+        self._closing_all = False
 
     def _require_enabled(self) -> None:
         if not self.enabled:
@@ -108,16 +112,26 @@ class NativeSessionManager:
             raise ValueError("cwd must be a directory")
         return str(path)
 
-    def _remove_dead_locked(self) -> None:
+    def _remove_dead_locked(self) -> list[_Session]:
+        """Detach idle sessions while holding the manager lock; dispose them later."""
         now = time.monotonic()
+        expired: list[_Session] = []
         for sid, session in list(self._sessions.items()):
             if now - session.last_activity > self.idle_timeout_seconds:
-                self._dispose_locked(sid, terminate=True)
+                if self._sessions.get(sid) is session:
+                    self._sessions.pop(sid, None)
+                    expired.append(session)
+        return expired
 
-    def _dispose_locked(self, sid: str, *, terminate: bool) -> None:
-        session = self._sessions.pop(sid, None)
-        if session is None:
-            return
+    def _expire_idle_sessions(self) -> None:
+        with self._lock:
+            expired = self._remove_dead_locked()
+        for session in expired:
+            self._dispose_session(session, terminate=True)
+
+    @staticmethod
+    def _dispose_session_io_locked(session: _Session, *, terminate: bool) -> None:
+        """Dispose a detached session while its read and write locks are held."""
         if terminate and session.process.poll() is None:
             try:
                 os.killpg(session.process.pid, signal.SIGTERM)
@@ -136,11 +150,20 @@ class NativeSessionManager:
         except OSError:
             pass
 
+    def _dispose_session(self, session: _Session, *, terminate: bool) -> None:
+        # Reads and writes use separate locks, so a waiting read never blocks
+        # input. Detach from the manager before waiting for these locks.
+        with session.read_lock:
+            with session.write_lock:
+                self._dispose_session_io_locked(session, terminate=terminate)
+
     def start(self, *, cwd: str | None = None) -> SessionResult:
         self._require_enabled()
         working_dir = self._canonical_cwd(cwd or self.default_cwd)
+        self._expire_idle_sessions()
         with self._lock:
-            self._remove_dead_locked()
+            if self._closing_all:
+                raise RuntimeError("session_manager_closing")
             if len(self._sessions) >= self.max_sessions:
                 raise RuntimeError("session_capacity_exceeded")
             master_fd, slave_fd = pty.openpty()
@@ -183,26 +206,49 @@ class NativeSessionManager:
         payload = data.encode("utf-8")
         if len(payload) > self.max_input_bytes:
             raise ValueError("session input exceeds configured byte limit")
+        self._expire_idle_sessions()
         with self._lock:
-            self._remove_dead_locked()
             session = self._sessions.get(session_id)
-            if session is None or session.process.poll() is not None:
-                raise KeyError("session_not_found")
-            try:
-                view = memoryview(payload)
-                while view:
-                    written = os.write(session.master_fd, view)
-                    view = view[written:]
-            except OSError as exc:
-                if exc.errno in {errno.EIO, errno.EBADF}:
-                    self._dispose_locked(session_id, terminate=False)
-                    raise KeyError("session_not_found") from exc
-                raise
-            session.last_activity = time.monotonic()
-            return SessionResult(
-                session_id, "running", session.cwd, session.shell,
-                session.process.pid, session.process.poll()
-            )
+        if session is None:
+            raise KeyError("session_not_found")
+
+        missing = False
+        result: SessionResult | None = None
+        with session.write_lock:
+            with self._lock:
+                if self._sessions.get(session_id) is not session:
+                    raise KeyError("session_not_found")
+                session.last_activity = time.monotonic()
+            if session.process.poll() is not None:
+                with self._lock:
+                    if self._sessions.get(session_id) is session:
+                        self._sessions.pop(session_id, None)
+                missing = True
+            else:
+                try:
+                    view = memoryview(payload)
+                    while view:
+                        written = os.write(session.master_fd, view)
+                        view = view[written:]
+                except OSError as exc:
+                    if exc.errno in {errno.EIO, errno.EBADF}:
+                        with self._lock:
+                            if self._sessions.get(session_id) is session:
+                                self._sessions.pop(session_id, None)
+                        missing = True
+                    else:
+                        raise
+                if not missing:
+                    session.last_activity = time.monotonic()
+                    result = SessionResult(
+                        session_id, "running", session.cwd, session.shell,
+                        session.process.pid, session.process.poll()
+                    )
+        if missing:
+            self._dispose_session(session, terminate=False)
+            raise KeyError("session_not_found")
+        assert result is not None
+        return result
 
     def read(self, session_id: str, *, wait_seconds: float = 0.0,
              max_bytes: int | None = None) -> SessionOutput:
@@ -218,11 +264,19 @@ class NativeSessionManager:
         chunks: list[bytes] = []
         total = 0
         truncated = False
+        self._expire_idle_sessions()
         with self._lock:
-            self._remove_dead_locked()
             session = self._sessions.get(session_id)
-            if session is None:
-                raise KeyError("session_not_found")
+        if session is None:
+            raise KeyError("session_not_found")
+
+        exited = False
+        exit_code: int | None = None
+        with session.read_lock:
+            with self._lock:
+                if self._sessions.get(session_id) is not session:
+                    raise KeyError("session_not_found")
+                session.last_activity = time.monotonic()
             while total < limit:
                 remaining = max(0.0, deadline - time.monotonic())
                 readable, _, _ = select.select([session.master_fd], [], [], remaining)
@@ -241,15 +295,21 @@ class NativeSessionManager:
                 session.last_activity = time.monotonic()
                 if time.monotonic() >= deadline:
                     break
+            session.last_activity = time.monotonic()
             # If more bytes are immediately available, report truncation without
             # draining them; the next read call can retrieve the remaining output.
             if total >= limit:
                 ready, _, _ = select.select([session.master_fd], [], [], 0)
                 truncated = bool(ready)
-            status = "running" if session.process.poll() is None else "exited"
             exit_code = session.process.poll()
-            if status == "exited":
-                self._dispose_locked(session_id, terminate=False)
+            status = "running" if exit_code is None else "exited"
+            exited = status == "exited"
+            if exited:
+                with self._lock:
+                    if self._sessions.get(session_id) is session:
+                        self._sessions.pop(session_id, None)
+        if exited:
+            self._dispose_session(session, terminate=False)
         return SessionOutput(
             session_id,
             b"".join(chunks).decode("utf-8", errors="replace"),
@@ -261,20 +321,20 @@ class NativeSessionManager:
     def close(self, session_id: str) -> SessionResult:
         self._require_enabled()
         with self._lock:
-            session = self._sessions.get(session_id)
-            if session is None:
-                raise KeyError("session_not_found")
-            result = SessionResult(
-                session_id, "closed", session.cwd, session.shell,
-                session.process.pid, session.process.poll()
-            )
-            self._dispose_locked(session_id, terminate=True)
-            return result
+            session = self._sessions.pop(session_id, None)
+        if session is None:
+            raise KeyError("session_not_found")
+        result = SessionResult(
+            session_id, "closed", session.cwd, session.shell,
+            session.process.pid, session.process.poll()
+        )
+        self._dispose_session(session, terminate=True)
+        return result
 
     def list_sessions(self) -> list[SessionResult]:
         self._require_enabled()
+        self._expire_idle_sessions()
         with self._lock:
-            self._remove_dead_locked()
             return [
                 SessionResult(
                     s.session_id, "running" if s.process.poll() is None else "exited",
@@ -284,6 +344,14 @@ class NativeSessionManager:
             ]
 
     def close_all(self) -> None:
-        with self._lock:
-            for sid in list(self._sessions):
-                self._dispose_locked(sid, terminate=True)
+        with self._close_all_lock:
+            with self._lock:
+                self._closing_all = True
+                sessions = list(self._sessions.values())
+                self._sessions.clear()
+            try:
+                for session in sessions:
+                    self._dispose_session(session, terminate=True)
+            finally:
+                with self._lock:
+                    self._closing_all = False

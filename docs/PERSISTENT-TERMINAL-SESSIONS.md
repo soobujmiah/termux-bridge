@@ -37,3 +37,8 @@ The same operations are available in the provider-neutral Core API as `bridge.te
 ## Validation
 
 Unit tests cover disabled-by-default behavior, session capacity, input/read bounds, persistent shell state, session close, and Core/MCP tool gating. A dedicated real MCP SDK stdio integration test exercises the complete start/write/read/close flow. The test result must be checked in GitHub Actions before calling this feature CI-verified. Real-device validation remains a separate gate.
+
+
+## PTY concurrency
+
+The session map uses a short-lived manager lock. Each session has independent read and write locks, so a blocking select wait in one session cannot block writes to that session or lifecycle operations on unrelated sessions. Multiple reads and multiple writes to the same PTY are serialized independently; closing a session first detaches it from the map, then waits for active I/O before closing the file descriptor. Idle-session cleanup follows the same detach-before-dispose rule.
