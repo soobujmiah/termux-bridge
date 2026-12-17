@@ -70,15 +70,16 @@ class JobStoreTests(unittest.TestCase):
 
 
     def test_job_logs_redact_common_credentials_before_storage(self):
-        job = self.store.create(owner_id="owner-a", environment="native", action="shell")
+        store = JobStore(self.db.parent / "redaction.sqlite3", max_log_bytes_per_job=1024)
+        job = store.create(owner_id="owner-a", environment="native", action="shell")
         secret_output = (
             "api_key=sk-live-123 Bearer eyJhbGciOi.test.signature "
             "https://user:password@example.test/path"
         )
-        self.store.append_log(
+        store.append_log(
             job.job_id, owner_id="owner-a", stream="stdout", content=secret_output
         )
-        stored = "".join(item["content"] for item in self.store.logs(
+        stored = "".join(item["content"] for item in store.logs(
             job.job_id, owner_id="owner-a"
         ))
         self.assertNotIn("sk-live-123", stored)
