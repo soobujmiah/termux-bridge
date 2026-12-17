@@ -4,8 +4,10 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from .core import BridgeCore, CoreError
-from .local_config import load_policy_context
+from .local_config import default_config_path, load_policy_context
 from .native_terminal import NativeTerminalExecutor
+from .job_executor import NativeJobExecutor
+from .jobs import JobStore
 from .sessions import NativeSessionManager
 
 
@@ -133,6 +135,47 @@ def create_server(*, core: BridgeCore | None = None,
             except CoreError as exc:
                 return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
 
+
+    job_tool_names = {"bridge.job.submit", "bridge.job.get", "bridge.job.list", "bridge.job.logs", "bridge.job.cancel"}
+    if job_tool_names <= {tool["name"] for tool in bridge.list_tools()}:
+        @server.tool()
+        def bridge_job_submit(command: str, environment: str = "native", cwd: str | None = None, timeout_seconds: float = 900.0) -> dict[str, Any]:
+            args: dict[str, Any] = {"command": command, "environment": environment, "timeout_seconds": timeout_seconds}
+            if cwd is not None:
+                args["cwd"] = cwd
+            try:
+                return bridge.call_tool("bridge.job.submit", args)
+            except CoreError as exc:
+                return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+
+        @server.tool()
+        def bridge_job_get(job_id: str) -> dict[str, Any]:
+            try:
+                return bridge.call_tool("bridge.job.get", {"job_id": job_id})
+            except CoreError as exc:
+                return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+
+        @server.tool()
+        def bridge_job_list(limit: int = 50) -> dict[str, Any]:
+            try:
+                return bridge.call_tool("bridge.job.list", {"limit": limit})
+            except CoreError as exc:
+                return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+
+        @server.tool()
+        def bridge_job_logs(job_id: str, limit: int = 100) -> dict[str, Any]:
+            try:
+                return bridge.call_tool("bridge.job.logs", {"job_id": job_id, "limit": limit})
+            except CoreError as exc:
+                return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+
+        @server.tool()
+        def bridge_job_cancel(job_id: str) -> dict[str, Any]:
+            try:
+                return bridge.call_tool("bridge.job.cancel", {"job_id": job_id})
+            except CoreError as exc:
+                return {"ok": False, "error": {"code": exc.code, "message": exc.message}}
+
     return server
 
 
@@ -148,16 +191,22 @@ def main() -> int:
         if context.native_full_access_enabled
         else None
     )
+    jobs = None
+    if context.native_full_access_enabled and terminal is not None:
+        jobs = NativeJobExecutor(JobStore(default_config_path().parent / "jobs.sqlite3"), terminal)
     core = BridgeCore(
         policy_context=context,
         terminal_executor=terminal,
         session_manager=sessions,
+        job_executor=jobs,
     )
     server = create_server(core=core)
     # MCP stdio owns stdout. Do not print diagnostics from this process.
     try:
         server.run(transport="stdio")
     finally:
+        if jobs is not None:
+            jobs.close()
         if sessions is not None:
             sessions.close_all()
     return 0
