@@ -68,6 +68,19 @@ class JobStoreTests(unittest.TestCase):
         with self.assertRaises(JobNotFound):
             self.store.logs(job.job_id, owner_id="owner-b")
 
+
+    def test_reconcile_running_jobs_as_interrupted_without_claiming_process_stopped(self):
+        job = self.store.create(owner_id="owner-a", environment="native", action="shell")
+        self.store.transition(job.job_id, owner_id="owner-a", state=JobState.RUNNING)
+        recovered = self.store.reconcile_interrupted_jobs(owner_id="owner-a")
+        self.assertEqual(recovered, [job.job_id])
+        record = self.store.get(job.job_id, owner_id="owner-a")
+        self.assertEqual(record.state, JobState.INTERRUPTED.value)
+        self.assertEqual(record.error_code, "bridge_restarted_process_state_unknown")
+        logs = self.store.logs(job.job_id, owner_id="owner-a")
+        self.assertIn("may still be running", logs[-1]["content"])
+        self.assertEqual(self.store.reconcile_interrupted_jobs(owner_id="owner-a"), [])
+
     def test_parent_job_must_belong_to_same_owner(self):
         parent = self.store.create(owner_id="owner-a", environment="native", action="parent")
         child = self.store.create(
