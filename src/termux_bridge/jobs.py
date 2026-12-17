@@ -92,11 +92,9 @@ class JobStore:
             raise ValueError("max_log_bytes_per_job must be positive")
         self.database_path = Path(database_path).expanduser()
         self.max_log_bytes_per_job = max_log_bytes_per_job
+        # Create missing directories privately, but never chmod an existing
+        # caller-owned parent directory as a side effect of opening the store.
         self.database_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        try:
-            os.chmod(self.database_path.parent, 0o700)
-        except OSError:
-            pass
         self._initialize()
 
     def _connect(self) -> sqlite3.Connection:
