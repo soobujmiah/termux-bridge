@@ -16,6 +16,7 @@ JSON_PROBES = (
     ("displays", ("manager", "displays"), "1.3.0"),
 )
 CAPABILITIES_ARGV = ("tx", "manager", "capabilities")
+BOOT_STATUS_ARGV = ("tx", "manager", "boot", "status")
 VERSION_ARGV = ("tx", "--version")
 
 
@@ -198,6 +199,33 @@ class TernuxAdapter:
                 "ternux.manager_operations", "native", CapabilityStatus.UNVERIFIED,
                 "Read-only manager operation registry could not be read.",
                 {"error": result.error, "returncode": result.returncode},
+            ))
+
+        # Read-only status for the Ternux manager service only; this does not
+        # establish Android companion-app installation or other boot scripts.
+        boot_result = self.runner.run(BOOT_STATUS_ARGV)
+        probes.append(ProbeResult(BOOT_STATUS_ARGV, boot_result.status, boot_result.returncode,
+                                  boot_result.stdout, boot_result.stderr, boot_result.error))
+        boot_match = (re.search(r"\\bautostart\\s+is\\s+(enabled|disabled)\\b",
+                                boot_result.stdout, re.IGNORECASE)
+                      if boot_result.status == "ok" else None)
+        if boot_match:
+            autostart_state = boot_match.group(1).lower()
+            capabilities.append(Capability(
+                "ternux.manager_autostart", "native", CapabilityStatus.AVAILABLE,
+                "Read-only tx manager boot status result; scoped to Ternux manager service autostart.",
+                {"state": autostart_state, "enabled": autostart_state == "enabled",
+                 "scope": "ternux_manager_service", "lifecycle_mutated": False},
+            ))
+        else:
+            reason = boot_result.status if boot_result.status != "ok" else "unrecognized_output"
+            warnings.append(f"ternux_boot_status_probe_{reason}")
+            capabilities.append(Capability(
+                "ternux.manager_autostart", "native", CapabilityStatus.UNVERIFIED,
+                "Ternux manager autostart state could not be established; no state is inferred.",
+                {"state": "unknown", "scope": "ternux_manager_service",
+                 "error": boot_result.error, "returncode": boot_result.returncode,
+                 "lifecycle_mutated": False},
             ))
 
         env_status = "detected" if version else "degraded"
