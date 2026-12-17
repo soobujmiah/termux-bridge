@@ -81,6 +81,15 @@ class JobStoreTests(unittest.TestCase):
         self.assertIn("may still be running", logs[-1]["content"])
         self.assertEqual(self.store.reconcile_interrupted_jobs(owner_id="owner-a"), [])
 
+    def test_recovery_log_obeys_configured_log_byte_limit(self):
+        store = JobStore(self.db.parent / "bounded.sqlite3", max_log_bytes_per_job=12)
+        job = store.create(owner_id="owner-a", environment="native", action="shell")
+        store.transition(job.job_id, owner_id="owner-a", state=JobState.RUNNING)
+        store.reconcile_interrupted_jobs(owner_id="owner-a")
+        logs = store.logs(job.job_id, owner_id="owner-a")
+        self.assertLessEqual(sum(item["byte_length"] for item in logs), 12)
+        self.assertEqual(sum(item["byte_length"] for item in logs), 12)
+
     def test_parent_job_must_belong_to_same_owner(self):
         parent = self.store.create(owner_id="owner-a", environment="native", action="parent")
         child = self.store.create(
