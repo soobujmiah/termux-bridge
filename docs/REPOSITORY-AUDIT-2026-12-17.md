@@ -2,9 +2,9 @@
 
 **Scope:** Full tracked repository inventory, current development branch, PR #6/base relationship, core implementation, job/replay/relay persistence, Native/Ternux discovery, MCP adapters, tests, CI workflow, security/privacy documentation, release and branch posture.
 
-**Audited revision:** `52b202e057df9e6235abe2e445ffb15aca4f1c97`  
+**Audited revision:** `bcf3861c25f1b49ef363480a05648557ee4059d1`  
 **PR:** #6 — Draft, open, unmerged.  
-**Validation:** The device-local owner-approval primitive passed GitHub Actions run #505 (222 unit tests on Python 3.11–3.14, 6 skips per matrix, plus 3 MCP SDK stdio integration tests). The Native APT metadata resolver and its integration are newly added after that run; their CI validation is pending. This is CI evidence only, not Android/device acceptance.
+**Validation:** The Native APT metadata resolver passed GitHub Actions run #511 (all Python 3.11–3.14 unit-test jobs and MCP SDK integration). The InRelease signature attestor is newly added after that run; its CI validation is pending. This is CI evidence only, not Android/device acceptance.
 
 ## 1. Repository inventory and branch posture
 
@@ -32,6 +32,8 @@ All listed repository branches report `protected=false`. There are no enforced b
 
 - Added a device-local immutable owner-approval primitive. It requires an injected local confirmation callback, binds owner/device/environment/operation/exact plan digest and payload, expires, and can be consumed exactly once. Append-only SQLite triggers protect approval evidence; use is recorded separately.
 - Added a read-only Native APT metadata resolver. It observes `apt-config dump`, `apt-cache policy`, and `apt-get -s --no-install-recommends install`; extracts candidate versions, repository origins, simulated dependency solution, download/install size estimates, metadata age, and available space. It does not refresh indexes, download archives, or install packages.
+- Added a separate read-only InRelease signature attestor. It verifies a selected cached InRelease file with `gpgv` against explicit local keyring paths and pinned signer fingerprints, checks Release Date/Valid-Until freshness, rejects symlink inputs, and reports structured blockers. It does not fetch keys or metadata.
+- The signature attestor is not yet wired to package-index provenance: package index files still need to be matched to the signed Release SHA256 entries, and repository origin-to-InRelease mapping must be established from the active Termux APT configuration. Therefore the resolver deliberately remains approval-ineligible.
 - Integrated metadata resolution into `bridge.dependency.plan` when the local Termux environment is confirmed. The complete top-level digest includes the metadata result. Missing tools, stale/unobserved metadata, insecure APT options, unresolved candidates, simulation failures, missing size data, or insufficient storage are reported as blockers.
 - Kept approval issuance and consumption out of MCP. The current dependency plan remains `approval_eligible=false`, so the new primitive cannot approve the existing unverified preview.
 
@@ -86,9 +88,9 @@ The audit module currently provides redaction helpers and an event model; durabl
 
 ## 4. Recommended next implementation order
 
-1. **APT signed-index attestor:** connect cached package index files to exact signed Release/InRelease evidence, validate signature/key identity and freshness, and bind that evidence into the plan digest. Until then, all plans remain approval-ineligible.
-2. **Production owner confirmation UI:** provide an Android-local trusted confirmation surface and bind it to the immutable approval authority.
-3. **Native-only install executor:** only after approval is verified; run as a tracked job, use bounded output, safe cancellation semantics and post-install executable/version/smoke-test verification.
+1. **Complete signed-index provenance:** map every selected repository origin to its exact cached InRelease, validate each signature with the owner-approved Termux keyring/fingerprint policy, and verify each cached Packages index against the signed Release SHA256 entry. Bind the evidence into the plan digest.
+2. **Production owner confirmation UI:** implement a genuine Android-local confirmation surface (not a remote callback or stdin prompt) and bind it to the immutable approval authority.
+3. **Native-only install executor:** only after provenance and trusted local confirmation are complete; run as a tracked job, use bounded output, safe cancellation semantics and post-install executable/version/smoke-test verification.
 4. **Ternux guest adapter:** first confirm the supported public execution interface and build schema/contract fixtures; then implement a separate guest executor. Never infer guest execution from read-only status probes.
 5. **Job/session hardening:** broaden and test secret redaction, review controlled subprocess environment, fix PTY lock/backpressure, strengthen descendant ownership and resource limits.
 6. **Security/quality CI:** add formatting/lint, static typing, coverage, secret scan, dependency audit and static security checks; protect branches and require checks.
