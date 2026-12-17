@@ -163,9 +163,9 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md), [Plugin 
 
 ## Current implementation status
 
-This repository has implemented foundations for Native Termux command execution, persistent PTY sessions, local MCP stdio, policy primitives, device identity integration, and remote-connectivity components on development branches. CI results and owner-reported device checks are not equivalent to full product acceptance.
+This repository implements Native Termux bounded command execution, persistent PTY sessions, SQLite-backed tracked jobs with conservative restart reconciliation, local MCP stdio, read-only dependency-plan preview, policy primitives, device identity integration, and remote-connectivity prototypes. Latest CI run #489 passed 210 unit tests across Python 3.11–3.14 plus 3 MCP SDK integration tests. CI results are not equivalent to real Android or production acceptance.
 
-**Not yet accepted as production-ready:** complete dependency planning/installation UX, durable long-running job orchestration, end-to-end ChatGPT-to-device connectivity, production pairing and authorization, remote approval flow, comprehensive artifact handoff, and independent security review.
+**Not yet implemented or accepted as production-ready:** trusted package metadata and complete dependency resolution, immutable owner approval and package installation, Ternux guest command execution, post-install verification and parent-task resumption, resource quotas/checkpointing, end-to-end ChatGPT-to-device production connectivity, production pairing/authorization review, comprehensive artifact handoff, and independent security review.
 
 No claim is made that Blender, Rust, arbitrary GUI applications, GPU acceleration, NPU acceleration, or all software installation routes are currently supported. Each capability must be detected and verified on the target environment.
 
