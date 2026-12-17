@@ -1,6 +1,6 @@
 # MCP Interface and Provider Adapter Contract
 
-**Status:** Local stdio adapter, Native tracked-job tools, conservative job restart reconciliation, and read-only Native dependency-plan preview are implemented. The remote Streamable HTTP gateway and device relay have implementation prototypes, but production ChatGPT acceptance, trusted approval, package installation, and Ternux guest execution remain incomplete.
+**Status:** Local stdio adapter, Native tracked-job tools, conservative job restart reconciliation, and read-only Native dependency-plan preview are implemented. The remote Streamable HTTP gateway and device relay expose read-only dependency-plan preview through an explicit owner-issued client scope. Production ChatGPT acceptance, trusted approval, package installation, and Ternux guest execution remain incomplete.
 
 ### Dependency plan preview
 
@@ -13,7 +13,7 @@ MCP is the primary interoperability boundary, not the whole product. The device 
 ## Implemented transport profile
 
 - **Local stdio:** implemented through the optional official Python MCP SDK extra. Exposes read-only inspection, policy preview, and dependency-plan preview, plus conditional terminal/session/job tools when locally enabled. Suitable for local MCP host/Inspector testing, not a direct connection from the ChatGPT Android app.
-- **Remote Streamable HTTP:** required for a hosted ChatGPT MCP app; production acceptance remains pending.
+- **Remote Streamable HTTP:** exposes authenticated inspection, policy preview, and dependency-plan preview; production ChatGPT acceptance remains pending.
 - **Device-initiated relay/tunnel:** required to reach the Android process without opening a public listener on the phone; end-to-end production acceptance remains pending.
 - **Secure tunnel:** may be used only where the provider officially supports it and after identity/policy boundaries are verified.
 
@@ -37,7 +37,7 @@ Never expose a raw device shell or unauthenticated listener.
 | bridge_job_logs | Retrieve bounded job output | Implemented; output is not yet redacted |
 | bridge_job_cancel | Cancel a Bridge-owned job process group | Implemented, best-effort |
 | dependency_discover | Discover package managers, installed tools and versions | Planned |
-| bridge.dependency.plan | Preview a Native Termux package plan with deterministic digest | Implemented; blocked until trusted metadata and estimates are available |
+| bridge.dependency.plan | Preview a Native Termux package plan with deterministic digest | Implemented through local stdio and authenticated remote relay; explicit local client grant required; blocked from approval/execution |
 | dependency_approve | Approve an exact immutable installation plan | Planned |
 | dependency_install | Execute the approved plan as a tracked job | Not implemented |
 | job_wait | Wait for completion with streaming notifications | Planned |
