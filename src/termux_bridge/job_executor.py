@@ -52,7 +52,10 @@ class NativeJobExecutor:
         working_dir = Path(cwd or self.terminal.default_cwd)
         if not working_dir.is_absolute() or ".." in working_dir.parts:
             raise ValueError("cwd must be an absolute canonical path")
-        working_dir = working_dir.resolve(strict=True)
+        try:
+            working_dir = working_dir.resolve(strict=True)
+        except (OSError, RuntimeError) as exc:
+            raise ValueError("cwd does not exist or cannot be resolved") from exc
         if not working_dir.is_dir():
             raise ValueError("cwd must be a directory")
 
