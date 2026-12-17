@@ -154,14 +154,16 @@ class DevicePollingAgent:
                        arguments: dict[str, Any]) -> dict[str, Any]:
         """Enforce per-client ownership for remote persistent terminal sessions."""
         if tool == _SESSION_START:
-            result = self.core.call_tool(tool, arguments)
-            data = result.get("data") if isinstance(result, dict) else None
-            session_id = data.get("session_id") if isinstance(data, dict) else None
-            if (isinstance(result, dict) and result.get("ok") is True
-                    and isinstance(session_id, str) and session_id):
-                with self._session_lock:
+            # Serialize start + ownership registration with list/read/close so a
+            # newly created PTY can never be observed before its owner is bound.
+            with self._session_lock:
+                result = self.core.call_tool(tool, arguments)
+                data = result.get("data") if isinstance(result, dict) else None
+                session_id = data.get("session_id") if isinstance(data, dict) else None
+                if (isinstance(result, dict) and result.get("ok") is True
+                        and isinstance(session_id, str) and session_id):
                     self._session_owners[session_id] = client_id
-            return result
+                return result
 
         if tool in _SESSION_OWNED_OPERATIONS:
             session_id = arguments.get("session_id")
@@ -171,8 +173,19 @@ class DevicePollingAgent:
                 if self._session_owners.get(session_id) != client_id:
                     return {"ok": False, "error": {"code": "session_not_owned"}}
                 result = self.core.call_tool(tool, arguments)
-                if (tool == _SESSION_CLOSE and isinstance(result, dict)
-                        and result.get("ok") is True):
+                data = result.get("data") if isinstance(result, dict) else None
+                session_ended = (
+                    isinstance(result, dict) and result.get("ok") is True
+                    and (
+                        tool == _SESSION_CLOSE
+                        or (
+                            tool == "bridge.terminal.session.read"
+                            and isinstance(data, dict)
+                            and data.get("status") == "exited"
+                        )
+                    )
+                )
+                if session_ended:
                     self._session_owners.pop(session_id, None)
                 return result
 
@@ -184,7 +197,19 @@ class DevicePollingAgent:
             sessions = data.get("sessions") if isinstance(data, dict) else None
             if not isinstance(sessions, list):
                 return {"ok": False, "error": {"code": "session_list_invalid"}}
+            live_ids = {
+                item["session_id"] for item in sessions
+                if isinstance(item, dict)
+                and isinstance(item.get("session_id"), str)
+                and item["session_id"]
+            }
             with self._session_lock:
+                # PTYs can exit naturally and are removed by the Core's session
+                # manager. Prune stale ownership entries to avoid unbounded growth.
+                self._session_owners = {
+                    sid: owner for sid, owner in self._session_owners.items()
+                    if sid in live_ids
+                }
                 visible = [
                     item for item in sessions
                     if isinstance(item, dict)
