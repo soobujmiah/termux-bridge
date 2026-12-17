@@ -29,6 +29,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Compile
         run: python -m compileall -q src tests
+      - name: Validate Android preflight shell syntax
+        run: bash -n scripts/android-preflight.sh
       - name: Run unit tests
         env:
           PYTHONPATH: src
