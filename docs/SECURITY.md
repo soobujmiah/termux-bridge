@@ -30,7 +30,7 @@ Provider authentication, MCP connection, App Directory approval, relay identity,
 ### Execution
 - Structured executable plus argv is the default execution model.
 - Optional Native Full Access is a broad local owner grant that deliberately interprets shell text as commands under the Termux app UID. It must remain disabled by default and must not be exposed to an untrusted remote client.
-- Bound command size, timeout, stdout/stderr output and process-group cleanup. Persistent PTY sessions, long-running jobs and resource quotas remain future work.
+- Bound command size, timeout, stdout/stderr output and process-group cleanup. Bounded persistent PTY sessions are implemented; durable long-running job lifecycle, cancellation, CPU/memory quotas and stronger descendant containment remain future work.
 - Never kill by broad process-name matching.
 - Cancel only Bridge-created jobs/process groups.
 - No root, su/sudo, privilege escalation, Android permission bypass, or sandbox escape.
@@ -39,7 +39,7 @@ Provider authentication, MCP connection, App Directory approval, relay identity,
 - Persistent PTY sessions are available only behind the device-local Native Full Access grant.
 - Bound concurrent sessions, input/output sizes, read wait, and idle lifetime; terminate only Bridge-owned process groups.
 - Session IDs are opaque, process-local capabilities and are not durable credentials. Never expose session IDs in logs or share them across clients.
-- Close all sessions on MCP server shutdown. No remote relay exposure until authenticated client-to-device routing and session ownership isolation are implemented and reviewed.
+- Close all sessions on Bridge process shutdown. The remote device agent now includes a draft per-client session-ownership fix in PR #3; keep remote terminal exposure disabled until that change is merged, its CI remains green, and Android validation plus independent security review are complete.
 
 ## Approval
 Structured Bridge operations must require device-owner approval for destructive writes, dependency installs, network exposure, high-resource workloads, and service/guest/display lifecycle changes. Approval must identify exact action, target, environment, scope, and expected side effects. Native Full Access is an explicit blanket local grant, not command-by-command approval: arbitrary shell commands can perform equivalent actions and bypass structured-operation approval gates. Do not claim otherwise.
