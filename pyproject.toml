@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "termux-bridge"
+version = "0.1.0"
+description = "ChatGPT-first, provider-neutral Android compute gateway"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Termux Bridge contributors" }]
+dependencies = []
+
+[project.optional-dependencies]
+mcp = ["mcp==2.3.0"]
+relay = ["cryptography>=41.0"]
+oauth = ["PyJWT[crypto]>=2.8"]
+relay-server = ["cryptography>=41.0", "uvicorn>=0.30"]
+
+[project.scripts]
+termux-bridge = "termux_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
