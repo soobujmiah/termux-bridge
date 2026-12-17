@@ -2,9 +2,9 @@
 
 **Scope:** Full tracked repository inventory, current development branch, PR #6/base relationship, core implementation, job/replay/relay persistence, Native/Ternux discovery, MCP adapters, tests, CI workflow, security/privacy documentation, release and branch posture.
 
-**Audited revision:** `a2ac2f1400c2f61ab534fa2da12aec2491700026`  
+**Audited revision:** `425298b83465056229748c5b19c1cf53a72075b2`  
 **PR:** #6 — Draft, open, unmerged.  
-**Validation:** GitHub Actions run #496 passed 212 unit tests on Python 3.11–3.14 (6 skips per matrix) and 3 MCP SDK stdio integration tests. This is CI evidence only, not Android/device acceptance.
+**Validation:** GitHub Actions run #499 passed 213 unit tests on Python 3.11–3.14 (6 skips per matrix) and 3 MCP SDK stdio integration tests. This is CI evidence only, not Android/device acceptance.
 
 ## 1. Repository inventory and branch posture
 
@@ -55,7 +55,7 @@ The dependency-plan preview is now exposed through local stdio and the authentic
 
 ### P2 — Job and session lifecycle limitations
 
-- Job stdout/stderr logs are bounded but not secret-redacted. Sensitive command output can be retained and returned to an AI client.
+- Job stdout/stderr logs are bounded and common credential patterns are heuristically redacted before persistence. Redaction is not exhaustive; unknown secret formats may still be retained and returned to an AI client.
 - Shell subprocesses inherit the Bridge process environment (`env=None`). Review whether a controlled environment allowlist is needed before production remote execution.
 - Job progress is not implemented; the system correctly avoids fabricating percentages.
 - Restart reconciliation marks old jobs interrupted but cannot determine whether their child process survived. It does not resume, reattach or kill unknown survivors.
@@ -85,7 +85,7 @@ The audit module currently provides redaction helpers and an event model; durabl
 2. **Trusted package metadata adapter:** verify configured repository identity and metadata freshness; resolve exact candidates and dependencies; obtain disk-space evidence. Unknown values continue to fail closed.
 3. **Native-only install executor:** only after approval is verified; run as a tracked job, use bounded output, safe cancellation semantics and post-install executable/version/smoke-test verification.
 4. **Ternux guest adapter:** first confirm the supported public execution interface and build schema/contract fixtures; then implement a separate guest executor. Never infer guest execution from read-only status probes.
-5. **Job/session hardening:** secret redaction, controlled subprocess environment, PTY lock/backpressure fixes, stronger descendant ownership and resource limits.
+5. **Job/session hardening:** broaden and test secret redaction, review controlled subprocess environment, fix PTY lock/backpressure, strengthen descendant ownership and resource limits.
 6. **Security/quality CI:** add formatting/lint, static typing, coverage, secret scan, dependency audit and static security checks; protect branches and require checks.
 7. **Branch integration and device acceptance:** plan a reviewed integration from the development base into `main`, then perform owner-controlled Android/Ternux acceptance. No device lifecycle action without explicit approval.
 
