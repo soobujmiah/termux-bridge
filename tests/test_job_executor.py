@@ -58,12 +58,12 @@ class NativeJobExecutorTests(unittest.TestCase):
         self.assertEqual(job["error_code"], "job_timeout")
 
     def test_cancel_terminates_running_job(self):
-        submitted = self.executor.submit("sleep 10")
+        submitted = self.executor.submit("sh -c 'trap \"\" TERM; sleep 10' & wait")
         self.executor.cancel(submitted["job_id"])
         job = self.wait_terminal(submitted["job_id"])
         self.assertEqual(job["state"], "cancelled")
 
-    def test_rejects_guest_environment_at_core_boundary_not_executor(self):
+    def test_rejects_missing_working_directory(self):
         with self.assertRaises(ValueError):
             self.executor.submit("true", cwd=str(self.root / "missing"))
 
