@@ -4,20 +4,23 @@
 
 ## Installation principle
 
-**Mandatory Foundation · Optional Capabilities · On-demand Expansion.**
+**Mandatory Ternux Foundation · Optional Bridge Capabilities · On-demand Expansion.**
 
-Ternux is mandatory as Bridge's environment-management foundation, but a complete Ternux desktop is not mandatory. The desired baseline is Native Termux + Ternux base management CLI + Termux Bridge Core. GUI, PRoot guests, guest desktops, GPU workloads, NPU runtimes and root-aware extensions remain independently optional.
+Ternux is the mandatory environment-management foundation. Bridge does not require Ternux to provide a separate lightweight Native-only shell, a reduced installation profile, or a new base-shell project. Use Ternux's existing supported installation model and documented management CLI; do not redesign or shrink Ternux's current Debian/desktop installation to satisfy Bridge.
+
+Bridge Core is installed on Native Termux and integrates with the existing Ternux installation. Capabilities beyond the supported Ternux foundation are exposed as independently selectable options wherever Ternux supports them.
 
 See the Ternux-first Modular Installation Profile and Ternux Integration Contract.
 
 ## Device target
 
 - Native Termux: mandatory host/control plane; standard operation requires no root.
-- Ternux base CLI: mandatory environment-management interface.
+- Existing supported Ternux installation and management CLI: mandatory foundation; do not create a parallel minimal shell.
+- Bridge Core: mandatory.
 - Native CLI/development tools: user-selected.
-- Native GUI: optional.
-- PRoot guest CLI: optional and selected per distro.
-- PRoot desktop/X11/audio: optional where supported.
+- Native GUI and Ternux desktop/display features: use the existing Ternux-supported model; expose additional components as optional only where independently supported.
+- PRoot guest CLI and additional guest distributions: optional where supported by Ternux.
+- Additional guest desktop/X11/audio components: optional where supported.
 - GPU/compute workloads: optional and evidence-gated.
 - NPU/HTP/QNN: future optional extensions; experimental until qualified.
 - Root: optional advanced integration only when documented by Ternux and explicitly approved.
@@ -27,18 +30,20 @@ See the Ternux-first Modular Installation Profile and Ternux Integration Contrac
 1. Run read-only Native Termux preflight (Android API/ABI, Termux source/version, runtime and disk availability).
 2. Detect Ternux (tx/ternux) and inspect version, health and documented capabilities.
 3. Reuse a healthy existing Ternux installation without reinstalling or overwriting it.
-4. If Ternux is absent, present its official installation route and disclose the actual profile and footprint before asking permission.
-5. Require the Ternux base CLI to pass documented version/help/health checks.
-6. Do not silently install a full desktop merely to obtain the management CLI.
+4. If Ternux is absent, present Ternux's official supported installation route, actual installation profile and known footprint; ask permission before installing.
+5. Do not invent, build or require a separate minimal Native-only Ternux shell/profile.
+6. Require the Ternux management CLI to pass documented version/help/health checks.
 7. Install Bridge Core from a verifiable release.
-8. Offer independent optional capability groups with dependencies, target environment, expected changes and size estimates where known.
+8. Offer independently supported optional capability groups with dependencies, target environment, expected changes and size estimates where known.
 9. Run self-tests and local MCP protocol checks.
 10. Keep Safe mode by default. Full Native Terminal access remains a separate local owner grant.
 11. Configure pairing, OAuth and remote connectivity only after security and provider feasibility gates pass.
 
-## Current prerequisite gap
+## Ternux installation boundary
 
-The inspected Ternux source installer documents a base desktop installation of approximately 4–4.6 GB, including a default Debian desktop profile. Its inspected public interface does not expose a distinct minimal management-CLI-only/no-guest/no-GUI installation mode. The intended lightweight mandatory Ternux foundation therefore cannot yet be promised. A Ternux-owned minimal host/CLI profile (or separately distributable supported base CLI) is required. Bridge must not copy Ternux internals, scrape private files or silently install the full desktop. Until the supported minimal profile exists, disclose the current footprint and ask before invoking the documented full installer.
+Bridge accepts Ternux's existing supported installation architecture, including its current Debian/desktop footprint where that is the official installation path. The previously considered separate lightweight management-CLI-only/no-guest/no-GUI profile is explicitly out of scope. Do not create a new Ternux base-shell project, shrink the existing Ternux installation, or duplicate its installer and lifecycle logic inside Bridge.
+
+Bridge must disclose the actual current installer profile and known footprint before a fresh Ternux installation and obtain consent. This is ordinary installation transparency, not a blocker requiring Ternux to add a minimal profile.
 
 ## Optional MCP SDK dependency on Native Termux
 
@@ -46,25 +51,25 @@ The Core package deliberately keeps the MCP SDK optional. On Android/Termux, the
 
 The MCP dependency tree also includes rpds-py through jsonschema. On the tested CPython 3.14 / arm64-v8a environment, install the Android wheel from Flet's index first:
 
-\`\`\`sh
+```sh
 python -m pip install --index-url https://pypi.flet.dev --only-binary=rpds-py 'rpds-py==2026.9.1'
-\`\`\`
+```
 
 Then install the pinned MCP extra with TUR available for Android pydantic-core wheels:
 
-\`\`\`sh
+```sh
 python -m pip install --extra-index-url https://termux-user-repository.github.io/pypi/ -e '.[mcp]'
-\`\`\`
+```
 
 These are third-party binary-wheel sources, not the official Termux repository. They affect only the active Python environment and do not create a Keystore key, enable Full Access, start services or change Android permissions.
 
 Verify:
 
-\`\`\`sh
+```sh
 python -m pip show mcp pydantic pydantic-core rpds-py
 python -c "import mcp, pydantic_core, rpds; print('MCP SDK native dependencies import OK')"
 PYTHONPATH=src python -m unittest discover -s tests -v
-\`\`\`
+```
 
 Do not install a Linux manylinux wheel on Termux, run an unverified curl-pipe-bash installer, or install Rust as an improvised workaround.
 
