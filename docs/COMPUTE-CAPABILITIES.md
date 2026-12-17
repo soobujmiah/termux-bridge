@@ -40,6 +40,10 @@ The project owner has previously validated an Android device with Snapdragon 8s 
 
 Native Termux Vulkan tests have previously shown a software renderer (llvmpipe), while the Debian guest path showed Adreno 825 through Zink/Turnip. Do not collapse these into a generic "GPU supported" claim. Native and guest capabilities must be detected separately at runtime.
 
+## Relay persistence and recovery
+
+The relay queue persists `interrupted` device responses as a terminal request state. Existing databases created before this state was supported are migrated transactionally while preserving queued and completed records. Device replay claims that remain `accepted` after a process crash are retained through the replay window, then pruned after expiry plus retention; otherwise abandoned claims could permanently exhaust the bounded ledger. Recovery diagnostics share the same per-job byte quota as ordinary logs. The executor's single-instance lock remains held until every worker has exited, including workers that outlive the bounded shutdown join.
+
 ## Tracked long-running jobs
 
 When the device-local Native Full Access grant is active, Bridge may expose tracked Native jobs. A job has a durable owner-scoped record, bounded stdout/stderr logs, a wall-clock timeout, process-group cancellation, and status/result retrieval. The first implementation executes only in Native Termux; guest jobs are not routed or started implicitly.
