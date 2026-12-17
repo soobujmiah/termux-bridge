@@ -2,9 +2,9 @@
 
 **Scope:** Full tracked repository inventory, current development branch, PR #6/base relationship, core implementation, job/replay/relay persistence, Native/Ternux discovery, MCP adapters, tests, CI workflow, security/privacy documentation, release and branch posture.
 
-**Audited revision:** `e39ec85a8a6c718f052896e4f60ee5df83d1fb78`  
+**Audited revision:** `a2ac2f1400c2f61ab534fa2da12aec2491700026`  
 **PR:** #6 — Draft, open, unmerged.  
-**Validation:** GitHub Actions run #492 passed 210 unit tests on Python 3.11–3.14 (6 skips per matrix) and 3 MCP SDK stdio integration tests. This is CI evidence only, not Android/device acceptance.
+**Validation:** GitHub Actions run #496 passed 212 unit tests on Python 3.11–3.14 (6 skips per matrix) and 3 MCP SDK stdio integration tests. This is CI evidence only, not Android/device acceptance.
 
 ## 1. Repository inventory and branch posture
 
@@ -20,6 +20,7 @@ All listed repository branches report `protected=false`. There are no enforced b
 
 - Added read-only Native Termux `pkg` detection and deterministic dependency-plan preview. It never invokes a package manager. Unknown source, version, transitive dependency and storage metadata deliberately produce `preview_only_blocked` and `approval_eligible=false`.
 - Added Core and local MCP registration plus tests for the dependency-plan preview.
+- Exposed the read-only dependency-plan tool through the authenticated remote MCP gateway, with an explicit `bridge.dependency.plan` client grant and relay scope. The device agent checks the durable local grant before dispatch. Added tests proving the scope is owner-issued/revocable and no approval/install scope is exposed.
 - Fixed relay response persistence: the protocol accepted `interrupted`, but the SQLite status constraint did not. Added a transactional migration that preserves existing relay rows and supports the new terminal state.
 - Included interrupted relay records in retention cleanup.
 - Fixed replay-ledger retention so expired `accepted` claims are eventually pruned after the retention window. Unexpired accepted claims remain consumed, preserving at-most-once semantics.
@@ -50,7 +51,7 @@ The local Full Access grant intentionally enables arbitrary shell commands with 
 
 The new planner confirms the Native Termux `pkg` executable, validates package identifiers and creates a stable digest. It does not inspect trusted repository metadata, resolve candidate versions or dependency trees, measure download/install sizes, check free disk space, or create a durable immutable approval record. It must remain blocked from approval and execution. Guest planning/execution is not available until a documented Ternux execution adapter and contract tests exist.
 
-The dependency-plan tool is currently available through local stdio only. The remote relay allowlists and hosted MCP gateway do not yet expose it. Remote ChatGPT access to dependency planning needs explicit scope, relay, device-agent and gateway wiring before it can be used end-to-end.
+The dependency-plan preview is now exposed through local stdio and the authenticated remote MCP gateway. Remote requests still require an explicit local client grant, active device pairing, relay scope and local Core capability. This is a read-only preview only; no package installation, approval or metadata resolution is exposed.
 
 ### P2 — Job and session lifecycle limitations
 
@@ -80,14 +81,13 @@ The audit module currently provides redaction helpers and an event model; durabl
 
 ## 4. Recommended next implementation order
 
-1. **Close the remote/local dependency-plan contract gap:** expose the read-only plan through authenticated relay scopes and the hosted MCP gateway, with negative tests for missing local grants and unsupported tools. Do not add installation yet.
-2. **Trusted approval primitive:** store immutable plan digest, owner identity, target environment, exact package/source/version set, side effects, expiry and one-time consumption. A changed plan must invalidate approval.
-3. **Trusted package metadata adapter:** verify configured repository identity and metadata freshness; resolve exact candidates and dependencies; obtain disk-space evidence. Unknown values continue to fail closed.
-4. **Native-only install executor:** only after approval is verified; run as a tracked job, use bounded output, safe cancellation semantics and post-install executable/version/smoke-test verification.
-5. **Ternux guest adapter:** first confirm the supported public execution interface and build schema/contract fixtures; then implement a separate guest executor. Never infer guest execution from read-only status probes.
-6. **Job/session hardening:** secret redaction, controlled subprocess environment, PTY lock/backpressure fixes, stronger descendant ownership and resource limits.
-7. **Security/quality CI:** add formatting/lint, static typing, coverage, secret scan, dependency audit and static security checks; protect branches and require checks.
-8. **Branch integration and device acceptance:** plan a reviewed integration from the development base into `main`, then perform owner-controlled Android/Ternux acceptance. No device lifecycle action without explicit approval.
+1. **Trusted approval primitive:** store immutable plan digest, owner identity, target environment, exact package/source/version set, side effects, expiry and one-time consumption. A changed plan must invalidate approval.
+2. **Trusted package metadata adapter:** verify configured repository identity and metadata freshness; resolve exact candidates and dependencies; obtain disk-space evidence. Unknown values continue to fail closed.
+3. **Native-only install executor:** only after approval is verified; run as a tracked job, use bounded output, safe cancellation semantics and post-install executable/version/smoke-test verification.
+4. **Ternux guest adapter:** first confirm the supported public execution interface and build schema/contract fixtures; then implement a separate guest executor. Never infer guest execution from read-only status probes.
+5. **Job/session hardening:** secret redaction, controlled subprocess environment, PTY lock/backpressure fixes, stronger descendant ownership and resource limits.
+6. **Security/quality CI:** add formatting/lint, static typing, coverage, secret scan, dependency audit and static security checks; protect branches and require checks.
+7. **Branch integration and device acceptance:** plan a reviewed integration from the development base into `main`, then perform owner-controlled Android/Ternux acceptance. No device lifecycle action without explicit approval.
 
 ## 5. Explicitly not performed
 
