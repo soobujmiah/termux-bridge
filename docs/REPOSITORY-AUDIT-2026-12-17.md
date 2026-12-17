@@ -2,7 +2,7 @@
 
 **Scope:** Full tracked repository inventory, current development branch, PR #6/base relationship, core implementation, job/replay/relay persistence, Native/Ternux discovery, MCP adapters, tests, CI workflow, security/privacy documentation, release and branch posture.
 
-**Audited revision:** `425298b83465056229748c5b19c1cf53a72075b2`  
+**Audited revision:** `cacccf85eefaa4dae3107a5bdbb3669e25a18817`  
 **PR:** #6 — Draft, open, unmerged.  
 **Validation:** GitHub Actions run #499 passed 213 unit tests on Python 3.11–3.14 (6 skips per matrix) and 3 MCP SDK stdio integration tests. This is CI evidence only, not Android/device acceptance.
 
@@ -30,6 +30,9 @@ All listed repository branches report `protected=false`. There are no enforced b
 - Reconciled stale README, roadmap, security, capability and MCP API status descriptions.
 - Updated PR #6 description with the current implementation limits and latest validation.
 
+- Added a device-local immutable owner-approval primitive. It requires an injected local confirmation callback, binds owner/device/environment/operation/exact plan digest and payload, expires, and can be consumed exactly once. Append-only SQLite triggers protect approval evidence; use is recorded separately.
+- Kept approval issuance and consumption out of MCP. The current dependency plan remains `approval_eligible=false`, so the new primitive cannot approve the existing unverified preview.
+
 ## 3. Findings and priority
 
 ### P0 — Default-branch integration gap
@@ -49,7 +52,7 @@ The local Full Access grant intentionally enables arbitrary shell commands with 
 
 ### P2 — Dependency planning is only a preview
 
-The new planner confirms the Native Termux `pkg` executable, validates package identifiers and creates a stable digest. It does not inspect trusted repository metadata, resolve candidate versions or dependency trees, measure download/install sizes, check free disk space, or create a durable immutable approval record. It must remain blocked from approval and execution. Guest planning/execution is not available until a documented Ternux execution adapter and contract tests exist.
+The new planner confirms the Native Termux `pkg` executable, validates package identifiers and creates a stable digest. It does not inspect trusted repository metadata, resolve candidate versions or dependency trees, measure download/install sizes, or check free disk space. A device-local immutable approval primitive now exists, but it refuses plans whose `approval_eligible` flag is false. The current unverified preview therefore remains blocked from approval and execution. Guest planning/execution is not available until a documented Ternux execution adapter and contract tests exist.
 
 The dependency-plan preview is now exposed through local stdio and the authenticated remote MCP gateway. Remote requests still require an explicit local client grant, active device pairing, relay scope and local Core capability. This is a read-only preview only; no package installation, approval or metadata resolution is exposed.
 
@@ -81,13 +84,12 @@ The audit module currently provides redaction helpers and an event model; durabl
 
 ## 4. Recommended next implementation order
 
-1. **Trusted approval primitive:** store immutable plan digest, owner identity, target environment, exact package/source/version set, side effects, expiry and one-time consumption. A changed plan must invalidate approval.
-2. **Trusted package metadata adapter:** verify configured repository identity and metadata freshness; resolve exact candidates and dependencies; obtain disk-space evidence. Unknown values continue to fail closed.
-3. **Native-only install executor:** only after approval is verified; run as a tracked job, use bounded output, safe cancellation semantics and post-install executable/version/smoke-test verification.
-4. **Ternux guest adapter:** first confirm the supported public execution interface and build schema/contract fixtures; then implement a separate guest executor. Never infer guest execution from read-only status probes.
-5. **Job/session hardening:** broaden and test secret redaction, review controlled subprocess environment, fix PTY lock/backpressure, strengthen descendant ownership and resource limits.
-6. **Security/quality CI:** add formatting/lint, static typing, coverage, secret scan, dependency audit and static security checks; protect branches and require checks.
-7. **Branch integration and device acceptance:** plan a reviewed integration from the development base into `main`, then perform owner-controlled Android/Ternux acceptance. No device lifecycle action without explicit approval.
+1. **Trusted package metadata adapter:** verify configured repository identity and metadata freshness; resolve exact candidates and dependencies; obtain disk-space evidence. Unknown values continue to fail closed.
+2. **Native-only install executor:** only after approval is verified; run as a tracked job, use bounded output, safe cancellation semantics and post-install executable/version/smoke-test verification.
+3. **Ternux guest adapter:** first confirm the supported public execution interface and build schema/contract fixtures; then implement a separate guest executor. Never infer guest execution from read-only status probes.
+4. **Job/session hardening:** broaden and test secret redaction, review controlled subprocess environment, fix PTY lock/backpressure, strengthen descendant ownership and resource limits.
+5. **Security/quality CI:** add formatting/lint, static typing, coverage, secret scan, dependency audit and static security checks; protect branches and require checks.
+6. **Branch integration and device acceptance:** plan a reviewed integration from the development base into `main`, then perform owner-controlled Android/Ternux acceptance. No device lifecycle action without explicit approval.
 
 ## 5. Explicitly not performed
 
