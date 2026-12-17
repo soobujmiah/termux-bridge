@@ -43,11 +43,11 @@ APT::Architectures "all";
 
     def test_index_targets_and_package_origin_are_bound_exactly(self):
         from termux_bridge.native_apt_sources import map_package_origin_to_index
-        source = parse_sources_text("deb https://packages.example/termux stable main\\n")[0]
+        source = parse_sources_text("deb https://packages.example/termux stable main\n")[0]
         target = parse_index_targets(
-            "URI: https://packages.example/termux\\nSuite: stable\\nComponent: main\\n"
-            "Architecture: aarch64\\nFilename: /prefix/lists/Packages.xz\\n"
-            "MetaKey: main/binary-aarch64/Packages\\nIdentifier: Packages\\n"
+            "URI: https://packages.example/termux\nSuite: stable\nComponent: main\n"
+            "Architecture: aarch64\nFilename: /prefix/lists/Packages.xz\n"
+            "MetaKey: main/binary-aarch64/Packages\nIdentifier: Packages\n"
         )
         result = map_package_origin_to_index(
             "https://packages.example/termux", (source,), target, architecture="aarch64"

@@ -135,3 +135,109 @@ def map_source_to_index(source: AptSource, targets: Iterable[AptIndexTarget], *,
     if not path.is_absolute() or ".." in path.parts or path.is_symlink():
         return {"status": "blocked", "blockers": ["apt_index_target_path_unsafe"]}
     return {"status": "mapped", "blockers": [], "target": asdict(target)}
+
+
+import os
+from typing import Callable, Sequence
+
+
+@dataclass(frozen=True)
+class AptSourceConfiguration:
+    source_list: str
+    source_parts: str
+    lists_directory: str
+    architectures: tuple[str, ...]
+
+
+def parse_apt_configuration(text: str, *, prefix: str) -> AptSourceConfiguration:
+    """Resolve effective APT source/list paths using Dir::Etc and Dir::State."""
+    if not isinstance(prefix, str) or not os.path.isabs(prefix) or ":" in prefix:
+        raise ValueError("native_prefix_must_be_absolute_and_safe")
+    values: dict[str, str] = {}
+    for line in text.splitlines():
+        match = re.match(r'^\s*([^\s]+)\s+"((?:\\.|[^"])*)"\s*;\s*$', line)
+        if match:
+            values[match.group(1)] = re.sub(r'\\(["\\])', r'\1', match.group(2))
+
+    def resolve(raw: str, base: str) -> str:
+        path = Path(raw)
+        if not path.is_absolute():
+            root = Path(base)
+            if not root.is_absolute():
+                root = Path(prefix) / root
+            path = root / path
+        normalized = Path(os.path.normpath(str(path)))
+        if not normalized.is_absolute() or ".." in normalized.parts:
+            raise ValueError("apt_config_path_unsafe")
+        return str(normalized)
+
+    etc_root = resolve(values.get("Dir::Etc", "etc/apt"), prefix)
+    state_root = resolve(values.get("Dir::State", "var/lib/apt"), prefix)
+    arch = values.get("APT::Architecture", "")
+    arches = tuple(dict.fromkeys(([arch] if arch else []) +
+                                  [v for k, v in values.items() if k == "APT::Architectures"]))
+    if not arches or any(not re.fullmatch(r"[A-Za-z0-9_-]+", x) for x in arches):
+        raise ValueError("apt_architecture_unavailable_or_invalid")
+    return AptSourceConfiguration(
+        resolve(values.get("Dir::Etc::sourcelist", "sources.list"), etc_root),
+        resolve(values.get("Dir::Etc::sourceparts", "sources.list.d"), etc_root),
+        resolve(values.get("Dir::State::lists", "lists"), state_root),
+        arches,
+    )
+
+
+def discover_configured_sources(configuration: AptSourceConfiguration) -> tuple[AptSource, ...]:
+    """Read only the configured source file and direct sourceparts children."""
+    paths: list[Path] = []
+    main = Path(configuration.source_list)
+    if main.is_file() and not main.is_symlink():
+        paths.append(main)
+    directory = Path(configuration.source_parts)
+    if directory.is_dir() and not directory.is_symlink():
+        try:
+            paths.extend(p for p in sorted(directory.iterdir())
+                         if p.suffix in {".list", ".sources"} and
+                         p.is_file() and not p.is_symlink())
+        except OSError:
+            pass
+    return read_source_files(paths)
+
+
+def inspect_apt_index_targets(run: Callable[..., object]) -> tuple[AptIndexTarget, ...]:
+    """Read APT's index-target table without refreshing or downloading metadata."""
+    fmt = "$(URI)\\n$(Suite)\\n$(Component)\\n$(Architecture)\\n$(Filename)\\n$(MetaKey)\\n$(Identifier)\\n"
+    result = run(["apt-get", "indextargets", "--format", fmt])
+    if getattr(result, "returncode", 1) != 0:
+        raise RuntimeError("apt_indextargets_failed")
+    lines = (getattr(result, "stdout", "") or "").splitlines()
+    if len(lines) % 7:
+        raise RuntimeError("apt_indextargets_output_malformed")
+    targets = []
+    for i in range(0, len(lines), 7):
+        uri, suite, component, architecture, filename, meta_key, identifier = lines[i:i+7]
+        if all((uri, suite, component, architecture, filename, meta_key)):
+            targets.append(AptIndexTarget(uri, suite, component, architecture,
+                                          filename, meta_key, identifier))
+    return tuple(targets)
+
+
+def map_package_origin_to_index(origin: str, sources: Sequence[AptSource],
+                                targets: Sequence[AptIndexTarget], *,
+                                architecture: str) -> dict[str, object]:
+    """Require one configured source and exactly one matching Packages target."""
+    matches = [s for s in sources if origin.rstrip("/") == s.uri.rstrip("/")]
+    if len(matches) != 1:
+        return {"status": "blocked", "blockers": [
+            "apt_source_origin_missing" if not matches else "apt_source_origin_ambiguous"
+        ]}
+    source = matches[0]
+    mapped = [map_source_to_index(source, targets, component=component,
+                                  architecture=architecture)
+              for component in source.components]
+    successful = [m for m in mapped if m["status"] == "mapped"]
+    if len(successful) != 1:
+        return {"status": "blocked",
+                "blockers": ["apt_package_index_mapping_missing_or_ambiguous"],
+                "mappings": mapped}
+    return {"status": "mapped", "blockers": [], "source": asdict(source),
+            "index": successful[0]["target"]}
