@@ -97,7 +97,7 @@ class RelayQueue:
                     scope TEXT NOT NULL,
                     envelope TEXT NOT NULL,
                     status TEXT NOT NULL CHECK(status IN
-                      ('queued','delivered','completed','rejected','expired')),
+                      ('queued','delivered','completed','rejected','expired','interrupted')),
                     created_at INTEGER NOT NULL,
                     expires_at INTEGER NOT NULL,
                     delivered_at INTEGER,
@@ -113,6 +113,48 @@ class RelayQueue:
                 CREATE INDEX IF NOT EXISTS rate_events_idx
                   ON rate_events(actor,action,occurred_at);
             """)
+            # Older databases omitted the interrupted terminal state even
+            # though the response protocol already allowed it. Rebuild the
+            # constrained table transactionally while preserving all rows.
+            schema_row = self.db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='relay_requests'"
+            ).fetchone()
+            if schema_row is not None and "'interrupted'" not in (schema_row[0] or ""):
+                self.db.execute("BEGIN IMMEDIATE")
+                try:
+                    self.db.execute("ALTER TABLE relay_requests RENAME TO relay_requests_legacy")
+                    self.db.execute("""
+                        CREATE TABLE relay_requests(
+                            request_id TEXT PRIMARY KEY,
+                            device_id TEXT NOT NULL,
+                            client_id TEXT NOT NULL,
+                            scope TEXT NOT NULL,
+                            envelope TEXT NOT NULL,
+                            status TEXT NOT NULL CHECK(status IN
+                              ('queued','delivered','completed','rejected','expired','interrupted')),
+                            created_at INTEGER NOT NULL,
+                            expires_at INTEGER NOT NULL,
+                            delivered_at INTEGER,
+                            result TEXT
+                        )
+                    """)
+                    self.db.execute("""
+                        INSERT INTO relay_requests(
+                            request_id,device_id,client_id,scope,envelope,status,
+                            created_at,expires_at,delivered_at,result
+                        )
+                        SELECT request_id,device_id,client_id,scope,envelope,status,
+                               created_at,expires_at,delivered_at,result
+                        FROM relay_requests_legacy
+                    """)
+                    self.db.execute("DROP TABLE relay_requests_legacy")
+                    self.db.execute(
+                        "CREATE INDEX relay_queue_idx ON relay_requests(device_id,status,created_at)"
+                    )
+                    self.db.execute("COMMIT")
+                except Exception:
+                    self.db.execute("ROLLBACK")
+                    raise
             self.db.execute("PRAGMA foreign_keys=ON")
             self.path.chmod(0o600)
         except sqlite3.Error as exc:
@@ -340,7 +382,7 @@ class RelayQueue:
     def _prune_locked(self, now: int) -> None:
         self.db.execute(
             """DELETE FROM relay_requests
-               WHERE (status IN ('completed','rejected','expired')
+               WHERE (status IN ('completed','rejected','expired','interrupted')
                       AND created_at < ?)
                   OR (status IN ('queued','delivered') AND expires_at < ?)""",
             (now - self.retention_seconds, now - self.retention_seconds),
