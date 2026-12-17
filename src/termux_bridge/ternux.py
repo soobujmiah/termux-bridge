@@ -68,10 +68,25 @@ class TernuxAdapter:
                                       result.stdout, result.stderr, result.error))
             if result.status != "ok":
                 warnings.append(f"ternux_{name}_probe_{result.status}")
+                # A failed display-state query does not prove that the GUI stack
+                # is absent: the display may simply be stopped or not reportable.
+                status = CapabilityStatus.UNVERIFIED if name == "displays" else CapabilityStatus.UNAVAILABLE
+                details = {"error": result.error, "returncode": result.returncode}
+                if name == "displays":
+                    details.update({
+                        "state": "not_reported_or_inactive",
+                        "health_verified": False,
+                        "lifecycle_mutated": False,
+                    })
                 capabilities.append(Capability(
-                    f"ternux.{name}", "native", CapabilityStatus.UNAVAILABLE,
-                    f"Read-only probe did not succeed: {result.status}.",
-                    {"error": result.error, "returncode": result.returncode},
+                    f"ternux.{name}", "native", status,
+                    (
+                        "The read-only display query did not report state. "
+                        "This does not establish that the Ternux GUI/display stack is absent."
+                        if name == "displays"
+                        else f"Read-only probe did not succeed: {result.status}."
+                    ),
+                    details,
                 ))
                 continue
             payload, parse_error = _parse_json_payload(result.stdout)
