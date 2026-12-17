@@ -39,7 +39,8 @@
 - [x] POSIX process-group cleanup on timeout.
 - [x] Device-local enable/disable commands and owner-only config permissions.
 - [x] Persistent PTY/interactive terminal sessions (owner-gated, bounded, process-local).
-- [ ] Durable long-running job lifecycle, cancellation and process ownership.
+- [x] SQLite-backed durable job metadata foundation: owner-scoped records, parent links, immutable approval references, validated state transitions, and bounded logs (storage only; no process execution/recovery yet).
+- [ ] Durable long-running job execution, cancellation and process ownership.
 - [ ] Parent/child task dependency graph so a task can wait for installation and resume only after verification.
 - [ ] Structured filesystem read/write/delete tools across Termux userland.
 - [ ] Artifact collection and controlled retrieval.
