@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, provider-neutral execution core.
 **Current integration branch:** `feat/ternux-first-modular-install` (Draft PR #6).
-**Current state:** Owner-enabled Native Termux non-interactive execution and persistent PTY session paths implemented. Phase 2 CI and real Android validation are pending.
+**Current state:** Native Termux bounded shell execution, persistent PTY sessions, durable tracked jobs, crash reconciliation, and read-only dependency-plan preview are implemented. Latest CI run #489 passed 210 unit tests on Python 3.11–3.14 and 3 MCP SDK integration tests. Real Android/Ternux guest execution acceptance remains pending.
 
 ## Phase 0 — Product and integration feasibility
 
@@ -26,7 +26,7 @@
 - [x] Owner-controlled local Full Access configuration; Safe mode remains default.
 - [x] Native Termux bounded non-interactive shell executor.
 - [x] Conditional Core/MCP terminal tool registration after local owner grant.
-- [x] Full CI on Python 3.11, 3.12 and 3.13; latest Phase 2 run #397 passed (165 tests per interpreter plus MCP gateway integration).
+- [x] Full CI on Python 3.11, 3.12, 3.13 and 3.14; latest run #489 passed (210 unit tests per interpreter plus 3 MCP SDK integration tests).
 - [x] Add read-only Android background lifecycle discovery for Wake Lock command presence and Android build properties (current lock state, battery exemption and OEM policy remain unknown).
 - [ ] Validate on the owner's actual Native Termux device.
 - [ ] Capture real Ternux schema fixtures and approve compatibility.
@@ -40,9 +40,9 @@
 - [x] POSIX process-group cleanup on timeout.
 - [x] Device-local enable/disable commands and owner-only config permissions.
 - [x] Persistent PTY/interactive terminal sessions (owner-gated, bounded, process-local).
-- [x] SQLite-backed durable job metadata foundation: owner-scoped records, parent links, immutable approval references, validated state transitions, and bounded logs (storage only; no process execution/recovery yet).
+- [x] SQLite-backed durable job metadata: owner-scoped records, parent links, immutable approval references, validated state transitions, and bounded logs.
 - [ ] Optional owner-approved, job-scoped Termux Wake Lock acquire/release with strict ownership and cleanup.
-- [x] Initial Native Termux tracked job execution with durable metadata, bounded logs, cancellation and process ownership (restart recovery and dependency resumption remain open).
+- [x] Native Termux tracked job execution with durable metadata, bounded logs, cancellation, process ownership, and conservative restart reconciliation (no automatic resume/reattach).
 - [ ] Parent/child task dependency graph so a task can wait for installation and resume only after verification.
 - [ ] Structured filesystem read/write/delete tools across Termux userland.
 - [ ] Artifact collection and controlled retrieval.
@@ -63,9 +63,7 @@
 ## Phase 4 — Ternux, dependencies and workload orchestration
 
 - [x] Add read-only Native Termux `pkg` detection and deterministic dependency-plan preview; unknown source/version/dependency/storage metadata blocks approval and execution.
-- [x] Reconcile relay interrupted-response schema, legacy SQLite migration, replay-claim retention, and bounded recovery logging.
-
-
+- [x] Reconcile relay interrupted-response schema, legacy SQLite migration, replay-claim retention, bounded recovery logging, and executor lock lifetime.
 - [ ] Stable public Ternux adapter contract and compatibility negotiation.
 - [ ] Runtime capability discovery across Native Termux and Ternux-managed environments.
 - [ ] Versioned Ternux compatibility fixtures and contract tests; isolate release-specific changes to adapters.
