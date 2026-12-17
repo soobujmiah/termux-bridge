@@ -24,8 +24,18 @@ _PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.:-]{0,127}$")
 _POLICY_CANDIDATE = re.compile(r"^\s*Candidate:\s*(\S+)", re.MULTILINE)
 _POLICY_ORIGIN = re.compile(r"^\s*\d+\s+(https?://\S+)", re.MULTILINE)
 _INST = re.compile(r"^Inst\s+(\S+)\s+\((\S+)(?:\s+([^)]*))?\)", re.MULTILINE)
-_NEED_GET = re.compile(r"Need to get\s+([0-9]+)\s+B\s+of archives?\.", re.IGNORECASE)
-_AFTER = re.compile(r"After this operation,\s+([0-9]+)\s+B\s+of additional disk space will be used\.", re.IGNORECASE)
+_SIZE = r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*(B|kB|MB|GB|KiB|MiB|GiB)"
+_NEED_GET = re.compile(r"Need to get\s+" + _SIZE + r"\s+of archives?\.", re.IGNORECASE)
+_AFTER = re.compile(r"After this operation,\s+" + _SIZE + r"\s+of additional disk space will be used\.", re.IGNORECASE)
+
+def _bytes(match: re.Match[str] | None) -> int | None:
+    if match is None:
+        return None
+    amount = float(match.group(1).replace(",", ""))
+    unit = match.group(2).lower()
+    multiplier = {"b": 1, "kb": 1000, "mb": 1000**2, "gb": 1000**3, "kib": 1024, "mib": 1024**2, "gib": 1024**3}[unit]
+    return int(amount * multiplier)
+
 _CONFIG_TRUE = re.compile(r'^\s*(?:Acquire::AllowInsecureRepositories|Acquire::AllowDowngradeToInsecureRepositories|APT::Get::AllowUnauthenticated)\s+"?(?:true|1)"?\s*;', re.IGNORECASE)
 
 
@@ -156,7 +166,10 @@ def resolve_native_apt_metadata(
         raise ValueError("native_prefix_must_be_absolute")
 
     blockers: list[str] = []
-    age = _metadata_age(Path(lists_dir), clock())
+    effective_lists_dir = Path(lists_dir)
+    if str(lists_dir) == "/var/lib/apt/lists":
+        effective_lists_dir = Path(prefix) / "var" / "lib" / "apt" / "lists"
+    age = _metadata_age(effective_lists_dir, clock())
     if age is None:
         blockers.append("signed_release_metadata_not_observed")
     elif age > 7 * 24 * 3600:
@@ -198,8 +211,8 @@ def resolve_native_apt_metadata(
         ]
         get_match = _NEED_GET.search(simulation.stdout)
         after_match = _AFTER.search(simulation.stdout)
-        download_bytes = int(get_match.group(1)) if get_match else None
-        additional_bytes = int(after_match.group(1)) if after_match else None
+        download_bytes = _bytes(get_match)
+        additional_bytes = _bytes(after_match)
         if not installed:
             blockers.append("dependency_solution_not_observed")
         if download_bytes is None or additional_bytes is None:
