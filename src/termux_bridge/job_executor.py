@@ -130,6 +130,9 @@ class NativeJobExecutor:
                 break
             time.sleep(0.05)
         exit_code = process.wait()
+        # A shell may exit while background children still hold inherited
+        # pipes. They remain part of this job's process group and must not leak.
+        self._terminate(process)
         for reader in readers:
             reader.join(timeout=2.0)
         if final_state == JobState.SUCCEEDED and exit_code != 0:
