@@ -33,6 +33,20 @@ def create_server(*, core: BridgeCore | None = None,
         return bridge.call_tool("bridge.inspect")
 
     @server.tool()
+    def bridge_dependency_plan(packages: list[str], environment: str = "native") -> dict[str, Any]:
+        """Preview a Native Termux dependency plan without installing anything."""
+        try:
+            return bridge.call_tool("bridge.dependency.plan", {
+                "packages": packages, "environment": environment,
+            })
+        except CoreError as exc:
+            return {
+                "ok": False,
+                "error": {"code": exc.code, "message": exc.message},
+                "executed": False,
+            }
+
+    @server.tool()
     def bridge_policy_preview(operation: str, environment: str,
                               target_path: str | None = None) -> dict[str, Any]:
         """Preview policy only; this tool never executes the requested operation."""
