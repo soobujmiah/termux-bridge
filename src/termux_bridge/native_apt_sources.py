@@ -205,7 +205,7 @@ def discover_configured_sources(configuration: AptSourceConfiguration) -> tuple[
 
 def inspect_apt_index_targets(run: Callable[..., object]) -> tuple[AptIndexTarget, ...]:
     """Read APT's index-target table without refreshing or downloading metadata."""
-    fmt = "$(URI)\\n$(Suite)\\n$(Component)\\n$(Architecture)\\n$(Filename)\\n$(MetaKey)\\n$(Identifier)\\n"
+    fmt = "$(URI)\n$(Suite)\n$(Component)\n$(Architecture)\n$(Filename)\n$(MetaKey)\n$(Identifier)\n"
     result = run(["apt-get", "indextargets", "--format", fmt])
     if getattr(result, "returncode", 1) != 0:
         raise RuntimeError("apt_indextargets_failed")
