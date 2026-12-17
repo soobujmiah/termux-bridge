@@ -206,6 +206,10 @@ class BridgeCore:
         if name == "bridge.dependency.plan":
             if set(args) != {"packages", "environment"}:
                 raise CoreError("invalid_arguments", "Expected packages and an explicit Native environment.")
+            if args.get("environment") != "native":
+                raise CoreError("invalid_arguments", "Dependency planning currently supports Native Termux only.")
+            if not isinstance(args.get("packages"), list):
+                raise CoreError("invalid_arguments", "packages must be an array of package identifiers.")
             try:
                 evidence = detect_native_package_manager()
                 plan = build_dependency_plan(
