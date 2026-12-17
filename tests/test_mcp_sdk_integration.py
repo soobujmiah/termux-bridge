@@ -40,7 +40,7 @@ class McpSdkIntegrationTests(unittest.TestCase):
                     names = {tool.name for tool in listed.tools}
                     self.assertEqual(
                         names,
-                        {"bridge_inspect", "bridge_policy_preview"},
+                        {"bridge_inspect", "bridge_dependency_plan", "bridge_policy_preview"},
                     )
 
                     result = await session.call_tool(
