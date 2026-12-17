@@ -140,10 +140,10 @@ class NativeSessionManagerTests(unittest.TestCase):
         manager = self.make_manager(max_write_wait_seconds=0.01)
         session = manager.start()
         try:
-            with patch("termux_bridge.sessions.os.write", side_effect=BlockingIOError), \\
-                 patch("termux_bridge.sessions.select.select", return_value=([], [], [])):
-                with self.assertRaisesRegex(TimeoutError, "session_write_backpressure_timeout"):
-                    manager.write(session.session_id, "x" * 4096)
+            with patch("termux_bridge.sessions.os.write", side_effect=BlockingIOError):
+                with patch("termux_bridge.sessions.select.select", return_value=([], [], [])):
+                    with self.assertRaisesRegex(TimeoutError, "session_write_backpressure_timeout"):
+                        manager.write(session.session_id, "x" * 4096)
         finally:
             manager.close_all()
 

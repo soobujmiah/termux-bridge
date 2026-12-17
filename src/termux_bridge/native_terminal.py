@@ -25,7 +25,7 @@ def _child_environment(shell_path: str) -> dict[str, str]:
     child_env = {
         key: value
         for key in allowed
-        if (value := os.environ.get(key)) is not None and "\\x00" not in value
+        if (value := os.environ.get(key)) is not None and "\x00" not in value
     }
     child_env["SHELL"] = shell_path
     return child_env
