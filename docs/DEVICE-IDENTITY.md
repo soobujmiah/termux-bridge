@@ -49,7 +49,7 @@ The CLI returns public JWK metadata and the hardware-backed status. The private 
 
 - `inside_secure_hardware=true` indicates Android reports secure hardware backing; it does not by itself prove StrongBox specifically.
 - Hardware backing, key generation, signature interoperability, and Termux:API compatibility must be checked on the actual phone.
-- This adapter is not yet wired to the outbound relay client. No network request is made by these commands.
+- The adapter is used by the outbound device polling agent to sign relay proofs and responses. The local `status` and `init` commands themselves do not make network requests.
 - Do not run `init` until the owner is ready to create a device identity key.
 
 ## Upstream references
