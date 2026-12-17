@@ -16,7 +16,7 @@
 ## Phase 1 — Native Termux Core
 
 - [x] Python package skeleton and standard-library-only core.
-- [x] Read-only Native Termux detection and documented Ternux probes.
+- [x] Read-only Native Termux detection and documented Ternux probes, including manager autostart status.
 - [x] Structured capability report; unknown schemas remain unverified.
 - [x] Bounded discovery subprocess runner with process-group cleanup.
 - [x] Fail-closed policy preview and audit event helpers.
