@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .discovery import discover
+from .dependency_planner import build_dependency_plan, detect_native_package_manager
 from .job_executor import NativeJobExecutor
 from .jobs import JobNotFound
 from .native_terminal import NativeTerminalExecutor
@@ -39,6 +40,15 @@ class ToolSpec:
         }
 
 
+_DEPENDENCY_PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "packages": {"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 128}, "minItems": 1, "maxItems": 64},
+        "environment": {"type": "string", "enum": ["native"]},
+    },
+    "required": ["packages", "environment"],
+    "additionalProperties": False,
+}
 _INSPECT_SCHEMA = {
     "type": "object",
     "properties": {},
@@ -141,6 +151,11 @@ class BridgeCore:
                 _INSPECT_SCHEMA,
             ).to_dict(),
             ToolSpec(
+                "bridge.dependency.plan",
+                "Read-only Native Termux package-manager detection and dependency install-plan preview. Never installs packages; unresolved source/version/dependency/storage data blocks approval.",
+                _DEPENDENCY_PLAN_SCHEMA,
+            ).to_dict(),
+            ToolSpec(
                 "bridge.policy.preview",
                 "Preview a fail-closed policy decision. This does not execute the requested operation or grant approval.",
                 _POLICY_SCHEMA,
@@ -187,6 +202,18 @@ class BridgeCore:
             if args:
                 raise CoreError("invalid_arguments", "bridge.inspect accepts no arguments.")
             return {"ok": True, "data": discover().to_dict()}
+
+        if name == "bridge.dependency.plan":
+            if set(args) != {"packages", "environment"}:
+                raise CoreError("invalid_arguments", "Expected packages and an explicit Native environment.")
+            try:
+                evidence = detect_native_package_manager()
+                plan = build_dependency_plan(
+                    args["packages"], environment=args["environment"], evidence=evidence
+                )
+                return {"ok": True, "data": plan.to_dict(), "executed": False}
+            except (TypeError, ValueError) as exc:
+                raise CoreError("dependency_plan_unavailable", str(exc)) from exc
 
         if name == "bridge.policy.preview":
             allowed = {"operation", "environment", "target_path"}
