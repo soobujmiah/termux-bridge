@@ -19,6 +19,7 @@ _ID_RE = re.compile(r"^[A-Za-z0-9._:|@+-]{1,128}$")
 _SCOPE_TOOLS = {
     "bridge.inspect": "bridge.inspect",
     "bridge.policy.preview": "bridge.policy.preview",
+    "bridge.dependency.plan": "bridge.dependency.plan",
     "bridge.terminal.execute": "bridge.terminal.execute",
     "bridge.terminal.session.start": "bridge.terminal.session.start",
     "bridge.terminal.session.write": "bridge.terminal.session.write",
