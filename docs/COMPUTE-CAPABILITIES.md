@@ -2,6 +2,10 @@
 
 **Status:** Capability contract; detected support must be reported dynamically.
 
+## Dependency plan preview
+
+The initial planner recognizes only a Native Termux `pkg` binary whose resolved path matches the active Termux `PREFIX`. It does not run package-manager commands. Repository/source identity, candidate versions, transitive dependencies, and storage estimates remain unresolved; therefore every current plan is explicitly blocked and cannot be approved or executed. Guest planning is unavailable until the public Ternux execution contract is implemented and contract-tested.
+
 ## Capability principle
 
 Termux Bridge exposes the compute the device can actually use—not every hardware feature the phone physically contains. Each capability is scoped to an environment and must include detection status, qualification evidence, limitations, and permission requirements.
