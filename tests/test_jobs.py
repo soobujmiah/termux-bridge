@@ -69,6 +69,23 @@ class JobStoreTests(unittest.TestCase):
             self.store.logs(job.job_id, owner_id="owner-b")
 
 
+    def test_job_logs_redact_common_credentials_before_storage(self):
+        job = self.store.create(owner_id="owner-a", environment="native", action="shell")
+        secret_output = (
+            "api_key=sk-live-123 Bearer eyJhbGciOi.test.signature "
+            "https://user:password@example.test/path"
+        )
+        self.store.append_log(
+            job.job_id, owner_id="owner-a", stream="stdout", content=secret_output
+        )
+        stored = "".join(item["content"] for item in self.store.logs(
+            job.job_id, owner_id="owner-a"
+        ))
+        self.assertNotIn("sk-live-123", stored)
+        self.assertNotIn("eyJhbGciOi.test.signature", stored)
+        self.assertNotIn("user:password@", stored)
+        self.assertGreaterEqual(stored.count("[REDACTED]"), 3)
+
     def test_reconcile_running_jobs_as_interrupted_without_claiming_process_stopped(self):
         store = JobStore(self.db.parent / "recovery.sqlite3")
         job = store.create(owner_id="owner-a", environment="native", action="shell")

@@ -16,6 +16,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from .audit import redact_text
+
 
 class JobState(StrEnum):
     QUEUED = "queued"
@@ -288,6 +290,8 @@ class JobStore:
             raise ValueError("stream must be stdout, stderr, or system")
         if not isinstance(content, str):
             raise ValueError("content must be text")
+        # Redact common inline credentials before calculating quotas or persisting logs.
+        content = redact_text(content)
         encoded = content.encode("utf-8")
         if not encoded:
             return 0
