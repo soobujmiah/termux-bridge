@@ -1,7 +1,8 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from termux_bridge.native_terminal import NativeTerminalExecutor
+from termux_bridge.native_terminal import NativeTerminalExecutor, _child_environment
 
 
 class NativeTerminalExecutorTests(unittest.TestCase):
@@ -53,6 +54,24 @@ class NativeTerminalExecutorTests(unittest.TestCase):
                 executor.run(command)
         with self.assertRaises(ValueError):
             executor.run("true", timeout_seconds=121)
+
+    def test_child_environment_excludes_unapproved_variables(self):
+        with patch.dict("os.environ", {
+            "PATH": "/usr/bin:/bin",
+            "HOME": "/tmp",
+            "PREFIX": "/tmp/termux-prefix",
+            "TERM": "xterm-256color",
+            "API_TOKEN": "must-not-leak",
+            "PYTHONPATH": "/tmp/injected",
+            "LD_PRELOAD": "/tmp/injected.so",
+            "BASH_ENV": "/tmp/attacker.sh",
+        }, clear=True):
+            child_env = _child_environment("/bin/bash")
+        self.assertEqual(child_env["PATH"], "/usr/bin:/bin")
+        self.assertEqual(child_env["HOME"], "/tmp")
+        self.assertEqual(child_env["SHELL"], "/bin/bash")
+        for key in ("API_TOKEN", "PYTHONPATH", "LD_PRELOAD", "BASH_ENV"):
+            self.assertNotIn(key, child_env)
 
 
 if __name__ == "__main__":

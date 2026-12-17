@@ -20,6 +20,8 @@ import termios
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .native_terminal import _child_environment
+
 
 @dataclass
 class _Session:
@@ -72,11 +74,12 @@ class NativeSessionManager:
         max_input_bytes: int = 32_768,
         max_read_bytes: int = 65_536,
         max_wait_seconds: float = 15.0,
+        max_write_wait_seconds: float = 2.0,
         idle_timeout_seconds: float = 3600.0,
     ) -> None:
         if max_sessions < 1 or max_input_bytes < 1 or max_read_bytes < 1:
             raise ValueError("session limits must be positive")
-        if max_wait_seconds <= 0 or idle_timeout_seconds <= 0:
+        if max_wait_seconds <= 0 or max_write_wait_seconds <= 0 or idle_timeout_seconds <= 0:
             raise ValueError("session time limits must be positive")
         requested = shell_path or os.environ.get("SHELL") or shutil.which("bash") or shutil.which("sh")
         resolved = shutil.which(requested) if not Path(requested).is_absolute() else requested
@@ -89,6 +92,7 @@ class NativeSessionManager:
         self.max_input_bytes = max_input_bytes
         self.max_read_bytes = max_read_bytes
         self.max_wait_seconds = max_wait_seconds
+        self.max_write_wait_seconds = max_write_wait_seconds
         self.idle_timeout_seconds = idle_timeout_seconds
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.RLock()
@@ -178,7 +182,7 @@ class NativeSessionManager:
                     stdout=slave_fd,
                     stderr=slave_fd,
                     close_fds=True,
-                    env=None,
+                    env=_child_environment(self.shell_path),
                     start_new_session=True,
                     preexec_fn=_attach_controlling_terminal,
                 )
@@ -227,9 +231,27 @@ class NativeSessionManager:
             else:
                 try:
                     view = memoryview(payload)
+                    write_deadline = time.monotonic() + self.max_write_wait_seconds
                     while view:
-                        written = os.write(session.master_fd, view)
-                        view = view[written:]
+                        try:
+                            written = os.write(session.master_fd, view)
+                            if written <= 0:
+                                raise OSError(errno.EIO, "PTY write made no progress")
+                            view = view[written:]
+                        except InterruptedError:
+                            continue
+                        except BlockingIOError:
+                            remaining = write_deadline - time.monotonic()
+                            if remaining <= 0:
+                                raise TimeoutError("session_write_backpressure_timeout")
+                            try:
+                                _, writable, _ = select.select(
+                                    [], [session.master_fd], [], remaining
+                                )
+                            except InterruptedError:
+                                continue
+                            if not writable:
+                                raise TimeoutError("session_write_backpressure_timeout")
                 except OSError as exc:
                     if exc.errno in {errno.EIO, errno.EBADF}:
                         with self._lock:
