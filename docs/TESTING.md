@@ -1,12 +1,12 @@
 # Testing and Acceptance Plan
 
-**Status:** Phase 1 unit suite and compile checks pass in GitHub Actions; integration, provider, and device validation remain pending.
+**Status:** Phase 2 unit and MCP SDK integration suites pass in GitHub Actions run #407 (165 unit tests per Python 3.11–3.13 matrix job). A follow-up session-ownership hardening PR has its own passing CI run #408. Android/Termux and production provider validation remain pending.
 
 ## Test layers
 
 - Unit: schemas, policy, path confinement, environment selection, audit redaction, relay/auth primitives, and bounded discovery runner.
 - Integration: Native Termux, Ternux discovery, guest routing.
-- Protocol: MCP stdio and remote MCP interoperability.
+- Protocol: MCP stdio integration is CI-tested; remote Streamable HTTP gateway construction and relay components have unit coverage. Real ChatGPT authentication/interoperability is pending.
 - Provider: ChatGPT tool discovery, authentication, approvals, result/artifact handoff.
 - Directory release: submission validation, review outcome, listing, install/connect, update behavior.
 - Device: real Android hardware, resource limits, disconnect/recovery, verified CPU/GPU/GUI paths.
@@ -15,13 +15,13 @@
 
 ## Current CI evidence
 
-GitHub Actions run 169 ([push run](https://github.com/soobujmiah/termux-bridge/actions/runs/49898432010)) completed successfully. The workflow compiled `src` and `tests`, then ran `python -m unittest discover -s tests -v`: 79 tests were discovered on each of Python 3.11, 3.12, and 3.13, with one optional-SDK integration test skipped in that base matrix (78 passed per interpreter). A separate job installed the pinned `mcp==1.30.0` extra and passed a real subprocess stdio integration test that initializes a client session, lists the two Bridge tools, and calls the read-only policy preview. This validates the adapter against the pinned SDK on Ubuntu; it does not validate Android/Termux behavior or MCP Inspector.
+GitHub Actions run #407 ([run details](https://github.com/soobujmiah/termux-bridge/actions/runs/49920371349)) completed successfully on the Phase 2 head commit. The Python 3.11, 3.12, and 3.13 jobs each passed 165 unit tests after compiling `src` and `tests`. The dedicated job installed the pinned `mcp==1.30.0` extra and passed the real MCP SDK integration suite. Follow-up run #408 ([run details](https://github.com/soobujmiah/termux-bridge/actions/runs/50030331408)) passed the same matrix and MCP integration after adding remote PTY session ownership tests. These results validate Ubuntu CI only; they do not validate Android/Termux behavior, Android Keystore, MCP Inspector, OAuth provider configuration, or ChatGPT product compatibility.
 
 ## Acceptance tiers
 
 ### Tier 1 — Core correctness
 
-Read-only discovery and policy tests, plus a real stdio client/server exchange against the pinned MCP SDK, pass in CI. Remaining Tier 1 work includes MCP Inspector interoperability, actual Native Termux validation, and real Ternux schema fixtures. The owner-enabled non-interactive terminal path is implemented, but persistent PTY sessions, long-running jobs, and artifact handling are not.
+Read-only discovery and policy tests, plus a real stdio client/server exchange against the pinned MCP SDK, pass in CI. Remaining Tier 1 work includes MCP Inspector interoperability, actual Native Termux validation, and real Ternux schema fixtures. The owner-enabled non-interactive terminal path and bounded persistent PTY session tools are implemented. Long-running job lifecycle/cancellation and artifact handling remain incomplete.
 
 ### Tier 2 — End-to-end device execution
 
