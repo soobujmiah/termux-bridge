@@ -163,7 +163,7 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md), [Plugin 
 
 ## Current implementation status
 
-The merged `main` branch contains Native Termux bounded command execution, persistent PTY sessions, SQLite-backed tracked jobs with conservative restart reconciliation, local MCP stdio, read-only Native dependency-plan preview, policy primitives, device identity integration, a device-initiated relay, and an OAuth-protected MCP gateway. Main CI run #544 passed the Python 3.11–3.14 matrix and MCP SDK stdio integration. CI results are not equivalent to real Android, Ternux guest, or production acceptance.
+The merged `main` branch contains Native Termux bounded command execution, persistent PTY sessions, SQLite-backed tracked jobs with conservative restart reconciliation, local MCP stdio, read-only Native dependency-plan preview, policy primitives, device identity integration, a device-initiated relay, and an OAuth-protected MCP gateway. Main CI run #549 passed the Python 3.11–3.14 matrix and MCP SDK stdio integration. CI results are not equivalent to real Android, Ternux guest, or production acceptance.
 
 **Not yet implemented or accepted as production-ready:** trusted package metadata and complete dependency resolution, immutable owner approval and package installation, Ternux guest command execution, post-install verification and parent-task resumption, resource quotas/checkpointing, end-to-end ChatGPT-to-device production connectivity, production pairing/authorization review, comprehensive artifact handoff, and independent security review.
 
