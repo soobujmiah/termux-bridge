@@ -27,6 +27,7 @@
 - [x] Native Termux bounded non-interactive shell executor.
 - [x] Conditional Core/MCP terminal tool registration after local owner grant.
 - [x] Full CI on Python 3.11, 3.12 and 3.13; latest Phase 2 run #397 passed (165 tests per interpreter plus MCP gateway integration).
+- [x] Add read-only Android background lifecycle discovery for Wake Lock command presence and Android build properties (current lock state, battery exemption and OEM policy remain unknown).
 - [ ] Validate on the owner's actual Native Termux device.
 - [ ] Capture real Ternux schema fixtures and approve compatibility.
 - [ ] Validate MCP with MCP Inspector.
@@ -40,6 +41,7 @@
 - [x] Device-local enable/disable commands and owner-only config permissions.
 - [x] Persistent PTY/interactive terminal sessions (owner-gated, bounded, process-local).
 - [x] SQLite-backed durable job metadata foundation: owner-scoped records, parent links, immutable approval references, validated state transitions, and bounded logs (storage only; no process execution/recovery yet).
+- [ ] Optional owner-approved, job-scoped Termux Wake Lock acquire/release with strict ownership and cleanup.
 - [ ] Durable long-running job execution, cancellation and process ownership.
 - [ ] Parent/child task dependency graph so a task can wait for installation and resume only after verification.
 - [ ] Structured filesystem read/write/delete tools across Termux userland.
