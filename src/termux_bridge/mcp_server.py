@@ -16,13 +16,13 @@ def create_server(*, core: BridgeCore | None = None,
     """Create an MCP server; factory injection keeps core tests SDK-independent."""
     if server_factory is None:
         try:
-            from mcp.server.fastmcp import FastMCP
+            from mcp.server.mcpserver import MCPServer
         except ImportError as exc:
             raise RuntimeError(
                 "MCP support is optional. Install with: "
                 "python -m pip install 'termux-bridge[mcp]'"
             ) from exc
-        server_factory = FastMCP
+        server_factory = MCPServer
 
     bridge = core or BridgeCore()
     server = server_factory("Termux Bridge")

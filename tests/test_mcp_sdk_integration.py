@@ -47,7 +47,7 @@ class McpSdkIntegrationTests(unittest.TestCase):
                         "bridge_policy_preview",
                         arguments={"operation": "reboot", "environment": "native"},
                     )
-                    self.assertFalse(result.isError)
+                    self.assertFalse(result.is_error)
                     text_blocks = [
                         item.text for item in result.content
                         if getattr(item, "type", None) == "text"
@@ -162,7 +162,7 @@ class McpSdkIntegrationTests(unittest.TestCase):
                             "cwd": str(home),
                         },
                     )
-                    self.assertFalse(result.isError)
+                    self.assertFalse(result.is_error)
                     text_blocks = [
                         item.text for item in result.content
                         if getattr(item, "type", None) == "text"

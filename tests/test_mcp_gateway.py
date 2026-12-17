@@ -51,7 +51,18 @@ class McpGatewayTests(unittest.IsolatedAsyncioTestCase):
                     resource_url="https://bridge.example/mcp",
                     hostname="bridge.example",
                 )
-                app = server.streamable_http_app()
+                from mcp.server.transport_security import TransportSecuritySettings
+                app = server.streamable_http_app(
+                    host="0.0.0.0",
+                    json_response=True,
+                    stateless_http=True,
+                    max_request_body_size=262144,
+                    transport_security=TransportSecuritySettings(
+                        enable_dns_rebinding_protection=True,
+                        allowed_hosts=["bridge.example", "bridge.example:443"],
+                        allowed_origins=["https://chatgpt.com", "https://chat.openai.com"],
+                    ),
+                )
                 paths = {route.path for route in app.routes if hasattr(route, "path")}
                 self.assertIn("/mcp", paths)
                 self.assertTrue(any("oauth-protected-resource" in path for path in paths))
