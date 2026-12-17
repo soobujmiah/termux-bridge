@@ -27,9 +27,10 @@ class JobState(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     TIMED_OUT = "timed_out"
+    INTERRUPTED = "interrupted"
 
 
-_TERMINAL = {JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED, JobState.TIMED_OUT}
+_TERMINAL = {JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED, JobState.TIMED_OUT, JobState.INTERRUPTED}
 _TRANSITIONS = {
     JobState.QUEUED: {JobState.AWAITING_APPROVAL, JobState.RUNNING, JobState.CANCELLED, JobState.FAILED},
     JobState.AWAITING_APPROVAL: {JobState.QUEUED, JobState.CANCELLED, JobState.FAILED},
@@ -40,6 +41,7 @@ _TRANSITIONS = {
     JobState.FAILED: set(),
     JobState.CANCELLED: set(),
     JobState.TIMED_OUT: set(),
+    JobState.INTERRUPTED: set(),
 }
 
 
@@ -247,6 +249,40 @@ class JobStore:
                   exit_code, result_json, error_code, job_id, owner_id))
             updated = db.execute("SELECT * FROM jobs WHERE job_id=?", (job_id,)).fetchone()
         return self._record(updated)
+
+
+    def reconcile_interrupted_jobs(self, *, owner_id: str) -> list[str]:
+        """Mark jobs left RUNNING by a previous Bridge process as interrupted.
+
+        This does not claim that the child process stopped. The old process
+        group may have survived the Bridge process and requires owner review.
+        Call only while holding the executor's single-instance lock.
+        """
+        now = time.time()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT job_id FROM jobs WHERE owner_id=? AND state=?",
+                (owner_id, JobState.RUNNING.value),
+            ).fetchall()
+            job_ids = [row["job_id"] for row in rows]
+            for job_id in job_ids:
+                db.execute(
+                    "UPDATE jobs SET state=?, updated_at=?, error_code=? "
+                    "WHERE job_id=? AND owner_id=? AND state=?",
+                    (JobState.INTERRUPTED.value, now, "bridge_restarted_process_state_unknown",
+                     job_id, owner_id, JobState.RUNNING.value),
+                )
+                message = (
+                    "Bridge restarted before this job was finalized. Its previous "
+                    "process may still be running; Bridge did not resume or terminate it."
+                )
+                db.execute(
+                    "INSERT INTO job_logs(job_id, created_at, stream, content, byte_length) "
+                    "VALUES (?, ?, 'system', ?, ?)",
+                    (job_id, now, message, len(message.encode("utf-8"))),
+                )
+        return job_ids
 
     def append_log(self, job_id: str, *, owner_id: str, stream: str, content: str) -> int:
         if stream not in {"stdout", "stderr", "system"}:
