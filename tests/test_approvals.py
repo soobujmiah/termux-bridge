@@ -78,7 +78,7 @@ class OwnerApprovalTests(unittest.TestCase):
             {"owner_id": "owner-b", "device_id": "device-a", "environment": "native",
              "operation": "package_install", "plan_digest": self.plan["plan_digest"]},
             {"owner_id": "owner-a", "device_id": "device-b", "environment": "native",
-             "operation": "package_install", "plan_digest": "a" * 64},
+             "operation": "package_install", "plan_digest": self.plan["plan_digest"]},
             {"owner_id": "owner-a", "device_id": "device-a", "environment": "debian",
              "operation": "package_install", "plan_digest": "a" * 64},
             {"owner_id": "owner-a", "device_id": "device-a", "environment": "native",
@@ -94,7 +94,7 @@ class OwnerApprovalTests(unittest.TestCase):
             environment="native", operation="package_install", plan=self.plan
         )
         args = dict(owner_id="owner-a", device_id="device-a", environment="native",
-                    operation="package_install", plan_digest="a" * 64)
+                    operation="package_install", plan_digest=self.plan["plan_digest"])
         consumed = self.store.consume(record.approval_id, **args)
         self.assertEqual(consumed.approval_id, record.approval_id)
         with self.assertRaises(ApprovalAlreadyConsumed):
