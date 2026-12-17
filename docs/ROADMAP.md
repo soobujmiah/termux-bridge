@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, provider-neutral execution core.
 **Current branch:** `feature/phase-2-persistent-sessions`.
-**Current state:** Owner-enabled Native Termux non-interactive execution and persistent PTY session paths implemented. Phase 2 CI and real Android validation are pending.
+**Current state:** Phase 2 implementation is present on `feature/phase-2-persistent-sessions`; GitHub Actions run #407 passed 165 unit tests on Python 3.11–3.13 and the MCP SDK integration job. Real Android/Termux validation remains pending.
 
 ## Phase 0 — Product and integration feasibility
 
@@ -26,7 +26,7 @@
 - [x] Owner-controlled local Full Access configuration; Safe mode remains default.
 - [x] Native Termux bounded non-interactive shell executor.
 - [x] Conditional Core/MCP terminal tool registration after local owner grant.
-- [x] Full CI on Python 3.11, 3.12 and 3.13; latest Phase 2 run #397 passed (165 tests per interpreter plus MCP gateway integration).
+- [x] Full CI on Python 3.11, 3.12 and 3.13; Phase 2 run #407 passed (165 tests per interpreter plus MCP SDK integration).
 - [ ] Validate on the owner's actual Native Termux device.
 - [ ] Capture real Ternux schema fixtures and approve compatibility.
 - [ ] Validate MCP with MCP Inspector.
@@ -72,7 +72,7 @@
 - [x] Bounded relay envelope codec.
 - [x] In-memory relay broker prototype with bounded queues, leases and owner-gated grants.
 - [x] Device-identity architecture decision and Termux:API Android Keystore integration design.
-- [x] Durable device-side SQLite replay ledger primitive (not yet wired to the network agent).
+- [x] Durable device-side SQLite replay ledger integrated with the outbound device agent.
 - [x] Termux:API Android Keystore device identity adapter, P-256 signing, hardware-backing check, and local-only CLI (actual phone validation pending).
 - [x] OAuth JWT resource-server verifier and scope checks using an external authorization provider.
 - [x] Durable server-side client scopes bound to explicit device IDs; owner revocation.
