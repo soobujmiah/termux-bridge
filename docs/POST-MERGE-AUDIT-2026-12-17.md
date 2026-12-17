@@ -1,8 +1,8 @@
 # Termux Bridge — Post-merge Repository Audit
 
 **Audit date:** 2026-12-17  
-**Audited baseline:** `main` after PR #11 (merge commit `31286830a0489a06eaf47400aeeb1de1e4fd9bf7`; documentation refresh follows)  
-**Validation:** [Main CI run #50120214313](https://github.com/soobujmiah/termux-bridge/actions/runs/50120214313) — pending at audit refresh; previous main CI run #50119312864 passed after PR #10.  
+**Audited baseline:** `main` after PR #11 and audit refresh commit `70d87e4d7ad6e465eac9dcad5dfd4d77f5f8f46d`  
+**Validation:** [Main CI run #50120254881](https://github.com/soobujmiah/termux-bridge/actions/runs/50120254881) — success, Python 3.11–3.14 matrix plus MCP SDK stdio integration.  
 **Scope:** all merged PRs #1–#6, tracked repository inventory, Core, policy, Native execution, Ternux discovery, jobs/sessions, APT planning, relay, OAuth/MCP gateway, tests, CI, documentation, release posture.
 
 ## 1. Executive result
