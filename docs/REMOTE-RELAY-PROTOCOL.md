@@ -1,6 +1,6 @@
 # Remote relay protocol design
 
-**Status:** Bounded request-envelope codec and in-memory broker prototype implemented locally. No network listener, relay client, or hosted endpoint is implemented.
+**Status:** Bounded request-envelope codec, SQLite-backed relay service, signed device polling client, device-side durable replay ledger, and OAuth-protected MCP gateway are implemented on the Phase 2 feature branch. No public service is deployed; real Android, production identity-provider, mTLS, and end-to-end ChatGPT validation remain pending.
 
 ## Objective
 
@@ -38,7 +38,7 @@ Allow ChatGPT to reach a phone-resident Bridge without opening an inbound port o
 }
 ```
 
-The local `termux_bridge.relay` module creates and validates this bounded envelope, enforces a 1 MiB default frame limit, 120-second maximum lifetime, exact field set, expected device ID, allowlisted tool/scope pairs, JSON depth/size limits, and expiry/skew checks. It is a codec/validator only: it does not authenticate a sender, persist replay state, establish a connection, route a message, or execute a tool. The HMAC request authenticator is a separate primitive and must be integrated at the transport boundary before any request is trusted. Request IDs/nonces still require durable or shared replay protection in a multi-process deployment.
+The local `termux_bridge.relay` module creates and validates this bounded envelope, enforcing a 1 MiB default frame limit, 120-second maximum lifetime, exact field set, expected device ID, allowlisted tool/scope pairs, JSON depth/size limits, and expiry/skew checks. The Phase 2 device agent claims each request in the durable SQLite replay ledger before dispatch. The relay service authenticates device poll/response proofs with the registered P-256 public key, enforces timestamp and nonce uniqueness, and routes requests through a durable bounded queue. The gateway is trusted for routing over HTTPS; the device still checks the local client grant and Core policy before execution.
 
 ## Pairing and identity
 
@@ -55,7 +55,7 @@ The local `termux_bridge.relay` module creates and validates this bounded envelo
 - Every tool request is checked against the client's granted scope and the phone's current policy.
 - Mutations, package installation, network exposure, service restart, and reboot require a separate owner approval bound to the exact operation and arguments.
 - The device revalidates the approval immediately before the operation. Approval cannot be replayed for a different path, command, environment, or target.
-- Phase 1 remains read-only. Do not add general shell execution to the relay protocol.
+- Remote Native Termux shell and PTY tools now exist behind server-side client/device scopes and a separate device-local Full Access grant. Do not expose these tools to production clients until client identity (including OpenAI mTLS), approval semantics, session ownership isolation, and independent security review are complete.
 - File access remains confined to explicitly approved workspace roots; shared storage and SD-card paths remain denied by default.
 
 ## Reliability and abuse controls
