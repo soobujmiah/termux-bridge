@@ -25,7 +25,7 @@ class NativeJobExecutorTests(unittest.TestCase):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             job = self.executor.get(job_id)
-            if job["state"] in {"succeeded", "failed", "cancelled", "timed_out"}:
+            if job["state"] in {"succeeded", "failed", "cancelled", "timed_out", "interrupted"}:
                 return job
             time.sleep(0.02)
         self.fail("job did not reach a terminal state")
@@ -62,6 +62,21 @@ class NativeJobExecutorTests(unittest.TestCase):
         self.executor.cancel(submitted["job_id"])
         job = self.wait_terminal(submitted["job_id"])
         self.assertEqual(job["state"], "cancelled")
+
+
+    def test_restart_marks_stale_running_job_interrupted(self):
+        stale = self.store.create(owner_id="device-owner", environment="native", action="shell")
+        self.store.transition(stale.job_id, owner_id="device-owner", state=JobState.RUNNING)
+        self.executor.close()
+        self.executor = NativeJobExecutor(self.store, self.terminal, max_timeout_seconds=3600)
+        recovered = self.executor.get(stale.job_id)
+        self.assertEqual(recovered["state"], JobState.INTERRUPTED.value)
+        self.assertEqual(recovered["error_code"], "bridge_restarted_process_state_unknown")
+        self.assertIn("may still be running", self.executor.logs(stale.job_id)[-1]["content"])
+
+    def test_only_one_executor_can_own_a_job_store(self):
+        with self.assertRaises(RuntimeError):
+            NativeJobExecutor(self.store, self.terminal, max_timeout_seconds=3600)
 
     def test_rejects_missing_working_directory(self):
         with self.assertRaises(ValueError):
