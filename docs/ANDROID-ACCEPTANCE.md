@@ -81,6 +81,26 @@ Owner-reported result: **169 tests passed, 6 skipped, 0 failures** in 4.496 seco
 
 The preflight and tests did not create a key, change permissions, enable Full Access, start/restart services, contact a relay, or reboot the device.
 
+## 3.2 Optional MCP SDK integration test on Native Termux
+
+The base suite intentionally skips tests that require the optional MCP SDK. On Native Termux, install that extra using the Termux User Repository (TUR) PyPI index so pip can select an Android/Bionic-compatible `pydantic-core` wheel:
+
+```sh
+python -m pip install --extra-index-url https://termux-user-repository.github.io/pypi/ -e '.[mcp]'
+```
+
+This is a Python-environment package installation only. It does not install Android packages, modify persistent pip configuration, create a device key, enable Native Full Access, start/restart services, access shared storage, or reboot the device. TUR is a community-maintained repository rather than the official Termux package repository.
+
+Verify imports, then rerun the suite:
+
+```sh
+python -m pip show mcp pydantic pydantic-core
+python -c "import mcp, pydantic_core; print('MCP SDK and pydantic-core imports OK')"
+PYTHONPATH=src python -m unittest discover -s tests -v
+```
+
+Expected result: the six optional MCP SDK-dependent tests should run rather than skip. This is still local MCP SDK validation, not remote ChatGPT connectivity. If pip attempts to build `pydantic-core` from a source archive or reports no matching Android wheel, stop and share the complete error; do not install Rust or alter the system Python toolchain as an improvised workaround.
+
 ## 4. Device identity gate — do not initialize automatically
 
 Inspect the existing alias only:
