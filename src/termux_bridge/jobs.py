@@ -273,15 +273,14 @@ class JobStore:
                     (JobState.INTERRUPTED.value, now, "bridge_restarted_process_state_unknown",
                      job_id, owner_id, JobState.RUNNING.value),
                 )
-                message = (
-                    "Bridge restarted before this job was finalized. Its previous "
-                    "process may still be running; Bridge did not resume or terminate it."
-                )
-                db.execute(
-                    "INSERT INTO job_logs(job_id, created_at, stream, content, byte_length) "
-                    "VALUES (?, ?, 'system', ?, ?)",
-                    (job_id, now, message, len(message.encode("utf-8"))),
-                )
+        # Use the ordinary bounded append path after the state transaction.
+        # Recovery diagnostics must obey the same per-job log quota as output.
+        message = (
+            "Bridge restarted before this job was finalized. Its previous "
+            "process may still be running; Bridge did not resume or terminate it."
+        )
+        for job_id in job_ids:
+            self.append_log(job_id, owner_id=owner_id, stream="system", content=message)
         return job_ids
 
     def append_log(self, job_id: str, *, owner_id: str, stream: str, content: str) -> int:
