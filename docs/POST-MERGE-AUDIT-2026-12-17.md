@@ -1,13 +1,13 @@
 # Termux Bridge — Post-merge Repository Audit
 
-**Audit date:** 2026-12-17  
-**Audited baseline:** `main` after PR #11 and audit refresh commit `70d87e4d7ad6e465eac9dcad5dfd4d77f5f8f46d`  
-**Validation:** [Main CI run #50120254881](https://github.com/soobujmiah/termux-bridge/actions/runs/50120254881) — success, Python 3.11–3.14 matrix plus MCP SDK stdio integration.  
+**Audit date:** 2026-12-18  
+**Audited baseline:** `main` after PRs #12 and #13; merge commit `06390f361d845498b6a47a2127bf37b51425e02f`  
+**Validation:** [Main CI run #50131531646](https://github.com/soobujmiah/termux-bridge/actions/runs/50131531646) — success, Python 3.11–3.14 matrix plus MCP SDK 2.3.0 stdio integration.  
 **Scope:** all merged PRs #1–#6, tracked repository inventory, Core, policy, Native execution, Ternux discovery, jobs/sessions, APT planning, relay, OAuth/MCP gateway, tests, CI, documentation, release posture.
 
 ## 1. Executive result
 
-Implementation/documentation PRs #1–#6, follow-up hardening/integration PRs #8–#9, the Ternux storage-isolation discovery PR #10, and the PTY concurrency fix PR #11 have been merged in dependency order. The executable product is now present on the default `main` branch; a fresh clone of `main` contains the Python package, tests, workflow, scripts and project documentation.
+Implementation/documentation PRs #1–#6, follow-up hardening/integration PRs #8–#9, Ternux storage-isolation discovery PR #10, PTY concurrency PR #11, subprocess environment/PTy backpressure hardening PR #12, and MCP SDK v2 migration PR #13 have been merged in dependency order. The executable product is now present on the default `main` branch; a fresh clone of `main` contains the Python package, tests, workflow, scripts and project documentation.
 
 This is an integration milestone, **not a production or device-acceptance milestone**. CI passes on Ubuntu. The repository still lacks verified Ternux guest command execution, a trusted Android owner-confirmation UI, an executable package-install workflow, production OAuth/CIMD/mTLS configuration, and a real ChatGPT-to-device end-to-end acceptance run.
 
@@ -27,8 +27,10 @@ The accepted product boundary is Ternux-first: Native Termux is the required And
 | #6 | Ternux-first baseline, adaptive discovery and dependency planning | Merged into session-ownership branch, then included in `main` |
 | #10 | Detect Ternux's explicit no-shared-storage guest execution feature; keep Bridge execution disabled pending its own owner-approved adapter | Merged into `main` at `9b274428` |
 | #11 | Remove manager-wide PTY read lock contention with per-session read/write locks and lifecycle-safe disposal | Merged into `main` at `31286830` |
+| #12 | Apply a minimal child-process environment allowlist to shell, PTY and jobs; bound nonblocking PTY writes | Merged into `main` at `eb8a92dd` |
+| #13 | Upgrade MCP SDK to 2.3.0; migrate `FastMCP` imports and Streamable HTTP app configuration to v2 | Merged into `main` at `06390f36` |
 
-All six are closed as merged. The final main merge commit is `34807e4b4cc311828d568da3dd98b0da8b430f42`.
+PRs #1–#6, #8–#13 are closed as merged. The latest main merge commit is `06390f361d845498b6a47a2127bf37b51425e02f`.
 
 ### Inventory and governance
 
@@ -36,7 +38,7 @@ All six are closed as merged. The final main merge commit is `34807e4b4cc311828d
 - The repository has no `LICENSE` file and no published GitHub Releases.
 - All listed branches report `protected=false`; no branch protection is enforced. Require passing checks and protect `main` before accepting future direct changes.
 - Dependabot is configured, but code scanning, secret scanning and dependency-alert inventory could not be independently verified through the available repository interface. This is not evidence that the alert count is zero.
-- One open PR remains in this repository: [#7 — bump MCP SDK 1.30.0 to 2.3.0](https://github.com/soobujmiah/termux-bridge/pull/7). Its CI run #545 failed in the MCP stdio integration job because MCP 2.3.0 removed `mcp.server.fastmcp` (renamed to `MCPServer`) and the current adapter still imports the v1 API; all four unit-test matrix jobs passed. Keep #7 unmerged until the SDK v2 migration is implemented and the complete integration suite passes.
+- The previous Dependabot-only PR #7 was closed as superseded by PR #13. The v2 migration is now merged, and the main CI run confirms all four Python unit-test jobs and real MCP stdio integration pass on MCP 2.3.0.
 
 ## 3. CI and validation evidence
 
@@ -46,7 +48,7 @@ Main CI run #549 passed on the PR #9 merge commit. The workflow:
 - runs unit tests on Python 3.11, 3.12, 3.13 and 3.14;
 - installs the pinned MCP SDK extra and tests real MCP stdio interoperability.
 
-This does not prove Android PTY behavior, Android Keystore signing, Ternux guest execution, production TLS/OAuth configuration, OpenAI client identity verification, or ChatGPT product compatibility.
+This does not prove Android PTY behavior on the target phone, Android Keystore signing, Ternux guest execution, production TLS/OAuth configuration, OpenAI client identity verification, or ChatGPT product compatibility.
 
 The Android runbook contains an owner-reported earlier run (169 passed, 6 optional SDK tests skipped) on Android 16 / Native Termux / Python 3.14.10. That evidence predates the final merge and must not be represented as acceptance of the current main revision.
 
@@ -96,9 +98,16 @@ Do not represent the current approval reference field as a complete owner-approv
 
 ### P1 — PTY contention and subprocess environment
 
-- Resolved by PR #11: `NativeSessionManager.read()` no longer holds the manager-wide lock while waiting in `select()`. Per-session read and write locks serialize same-direction I/O without blocking input to the same PTY or lifecycle operations on unrelated sessions. Close and idle expiry detach sessions before waiting for in-flight I/O and closing file descriptors. Regression tests cover same-session wakeup and unrelated-session write/close. Bounded PTY write backpressure remains a separate follow-up.
-- Job and PTY subprocesses inherit the Bridge process environment (`env=None`). Review a minimal environment policy and explicit handling of required Termux variables before production remote execution; avoid accidentally forwarding unrelated credentials or service tokens.
+- PR #11 resolved manager-wide lock contention with per-session read/write locks and lifecycle-safe disposal.
+- PR #12 now bounds nonblocking PTY writes with a configurable deadline and explicit `session_write_backpressure_timeout` failure. Regression coverage verifies a blocked write cannot wait indefinitely.
+- PR #12 replaces `env=None` for Native Terminal, persistent PTY sessions and tracked jobs with a shared explicit allowlist (`PATH`, `HOME`, `PREFIX`, `TMPDIR`, `LANG`, `LC_ALL`, `TERM`, plus the selected shell path). Bridge credentials and common interpreter/loader injection variables are not forwarded. Termux shell startup files may still initialize the interactive user environment; verify this behavior on-device before production deployment.
 - Process-group cleanup does not provide full descendant containment. Resource quotas, detached-child handling, checkpoint/recovery and safe package-manager cancellation remain incomplete.
+
+### P1 — MCP SDK compatibility
+
+- PR #13 upgraded the optional dependency pin to `mcp==2.3.0` and migrated both local stdio and OAuth Streamable HTTP adapters to `MCPServer`.
+- Gateway transport options now live on `streamable_http_app()` rather than the server constructor, matching SDK v2. The stdio integration tests now use snake_case result fields (`is_error`).
+- Main CI run #50131531646 passed the Python 3.11–3.14 matrix and real stdio interoperability on the upgraded SDK. Production OAuth provider configuration and ChatGPT client identity/mTLS verification remain separate open requirements.
 
 ### P1 — Remote production readiness
 
@@ -155,10 +164,10 @@ PR #8 and PR #9 also:
 3. Complete mandatory-base onboarding and full toolset qualification; retain unknown/unqualified capability states.
 4. Complete local Android owner confirmation and immutable approval binding before any package installation.
 5. Only then complete Native/guest dependency provenance, tracked install jobs, cancellation and post-install verification.
-6. Fix PTY global-lock contention, write backpressure, subprocess environment policy and resource containment.
+6. Continue process containment and Android PTY/device acceptance; subprocess environment allowlisting and bounded PTY write backpressure are merged in PR #12.
 7. Complete production OAuth/PKCE/CIMD/mTLS, owner pairing/revocation UX, and end-to-end device acceptance.
 8. Add quality/security CI gates, protect `main`, select a license and complete release/legal readiness.
-9. Review Dependabot PR #7 separately as an MCP SDK major upgrade.
+9. MCP SDK v2 migration is merged in PR #13; continue monitoring upstream compatibility and SDK changes.
 
 ## 8. Explicit non-actions
 
