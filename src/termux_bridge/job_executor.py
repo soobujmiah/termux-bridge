@@ -57,6 +57,7 @@ class NativeJobExecutor:
         self.max_timeout_seconds = max_timeout_seconds
         self.max_concurrent_jobs = max_concurrent_jobs
         self._lock = threading.RLock()
+        self._closing = False
         self._processes: dict[str, subprocess.Popen[bytes]] = {}
         self._cancel: dict[str, threading.Event] = {}
         self._threads: dict[str, threading.Thread] = {}
@@ -115,6 +116,7 @@ class NativeJobExecutor:
             with self._lock:
                 self._cancel.pop(job_id, None)
                 self._threads.pop(job_id, None)
+                self._release_lock_if_idle_locked()
             return
         with self._lock:
             self._processes[job_id] = process
@@ -172,6 +174,15 @@ class NativeJobExecutor:
                 self._processes.pop(job_id, None)
                 self._cancel.pop(job_id, None)
                 self._threads.pop(job_id, None)
+                self._release_lock_if_idle_locked()
+
+    def _release_lock_if_idle_locked(self) -> None:
+        """Keep the store lock while any worker may still own a child process."""
+        if not self._closing or self._threads or self._lock_fd is None:
+            return
+        fcntl.flock(self._lock_fd, fcntl.LOCK_UN)
+        os.close(self._lock_fd)
+        self._lock_fd = None
 
     @staticmethod
     def _terminate(process: subprocess.Popen[bytes]) -> None:
@@ -222,13 +233,14 @@ class NativeJobExecutor:
 
     def close(self) -> None:
         with self._lock:
+            self._closing = True
             events = list(self._cancel.values())
             for event in events:
                 event.set()
             threads = list(self._threads.values())
         for thread in threads:
             thread.join(timeout=3.0)
-        if self._lock_fd is not None:
-            fcntl.flock(self._lock_fd, fcntl.LOCK_UN)
-            os.close(self._lock_fd)
-            self._lock_fd = None
+        with self._lock:
+            # If a worker outlives the bounded join, it retains the process
+            # ownership lock. Its finally block releases it after cleanup.
+            self._release_lock_if_idle_locked()
