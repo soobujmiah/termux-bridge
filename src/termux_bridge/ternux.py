@@ -289,11 +289,23 @@ class TernuxAdapter:
         result = self.runner.run(CAPABILITIES_ARGV)
         probes.append(ProbeResult(CAPABILITIES_ARGV, result.status, result.returncode,
                                   result.stdout, result.stderr, result.error))
+        no_shared_storage_supported = False
+        feature_names: list[str] = []
         if result.status == "ok":
             operation_names = sorted(set(re.findall(
                 r"(?m)^\s*(manager\.[a-z][a-z0-9_.-]*)\s*(?:│|$)",
                 result.stdout,
             )))
+            # Ternux exposes execution-safety feature identifiers alongside
+            # its human-readable manager operation registry. Unknown features
+            # are ignored; only this exact public identifier is trusted.
+            feature_names = sorted(set(re.findall(
+                r"(?m)^\s*(feature\.[a-z][a-z0-9_.-]*)\s*(?:│|$)",
+                result.stdout,
+            )))
+            no_shared_storage_supported = (
+                "feature.guest_execution.no_shared_storage" in feature_names
+            )
             required_read_only = {
                 "manager.status", "manager.guests", "manager.displays", "manager.capabilities"
             }
@@ -308,6 +320,7 @@ class TernuxAdapter:
                  if operations_ok else
                  "The manager operation registry is incomplete; the supported contract is unverified."),
                 {"operations": operation_names, "missing_required_operations": missing_operations,
+                 "features": feature_names,
                  "lifecycle_mutated": False},
             ))
         else:
@@ -315,8 +328,33 @@ class TernuxAdapter:
             capabilities.append(Capability(
                 "ternux.manager_operations", "native", CapabilityStatus.UNVERIFIED,
                 "Read-only manager operation registry could not be read.",
-                {"error": result.error, "returncode": result.returncode},
+                {"error": result.error, "returncode": result.returncode,
+                 "features": [], "lifecycle_mutated": False},
             ))
+
+        storage_contract_status = (
+            CapabilityStatus.AVAILABLE if no_shared_storage_supported
+            else CapabilityStatus.UNAVAILABLE if result.status == "ok"
+            else CapabilityStatus.UNVERIFIED
+        )
+        capabilities.append(Capability(
+            "ternux.guest_execution_storage_isolation", "native",
+            storage_contract_status,
+            ("Ternux explicitly advertises a per-command mode that skips /sdcard "
+             "and all scoped storage-allowlist binds."
+             if no_shared_storage_supported else
+             "Ternux has not advertised the required no-shared-storage execution feature."
+             if result.status == "ok" else
+             "The Ternux capability registry could not be read; storage isolation support is unknown."),
+            {
+                "feature_id": "feature.guest_execution.no_shared_storage",
+                "supported": no_shared_storage_supported,
+                "argv_option": "--no-shared-storage" if no_shared_storage_supported else None,
+                "skips_default_sdcard_bind": no_shared_storage_supported,
+                "skips_scoped_storage_grants": no_shared_storage_supported,
+                "lifecycle_mutated": False,
+            },
+        ))
 
         # Read-only status for the Ternux manager service only; this does not
         # establish Android companion-app installation or other boot scripts.
@@ -397,18 +435,32 @@ class TernuxAdapter:
                 "full_base_profile_verified": False,
                 "required_toolset_status": "unverified",
                 "guest_execution_supported": False,
-                "shared_storage_isolation_supported": False,
+                "shared_storage_isolation_supported": no_shared_storage_supported,
                 "blockers": base_blockers,
                 "lifecycle_mutated": False,
             },
         ))
+        guest_execution_reason = (
+            "bridge_execution_adapter_not_implemented"
+            if no_shared_storage_supported else
+            "shared_storage_default_deny_contract_missing"
+        )
+        guest_execution_evidence = (
+            "Ternux's no-shared-storage contract is available, but Bridge guest command execution "
+            "remains disabled until a separate owner-approved execution adapter is implemented."
+            if no_shared_storage_supported else
+            "Guest command execution is withheld because Ternux has not advertised a public "
+            "no-shared-storage execution option; the current tx distro exec path mounts /sdcard when available."
+        )
         capabilities.append(Capability(
             "ternux.guest_execution", "native", CapabilityStatus.UNAVAILABLE,
-            "Guest command execution is withheld until Ternux exposes a public no-shared-storage execution option; the current tx distro exec path mounts /sdcard when it is available.",
+            guest_execution_evidence,
             {
                 "execution_supported": False,
-                "reason": "shared_storage_default_deny_contract_missing",
+                "reason": guest_execution_reason,
+                "storage_isolation_supported": no_shared_storage_supported,
                 "required_upstream_contract": "tx distro exec with explicit no-shared-storage mode",
+                "required_bridge_work": "owner-approved argv-based guest execution adapter",
                 "lifecycle_mutated": False,
             },
         ))

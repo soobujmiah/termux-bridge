@@ -45,15 +45,29 @@ Use only the installed release's documented execution interface. The documented 
 
 The current Ternux implementation routes this command through `tnx_guest_login`, which adds a bind mount for `/sdcard` whenever that path is available on the Native Termux host. That behavior conflicts with Bridge's SD-card/shared-storage default-deny policy. A command-level approval does not make the implicit full shared-storage mount acceptable.
 
-Guest execution remains blocked until Ternux provides a documented, tested no-shared-storage mode (for example, an explicit `--no-shared-storage` option) or a separately approved, narrowly scoped storage grant. Bridge must:
+Guest execution remains blocked until the installed Ternux release advertises a documented, tested no-shared-storage mode. The proposed upstream contract uses:
+
+```bash
+tx distro exec NAME --no-shared-storage -- COMMAND [ARG ...]
+```
+
+Ternux advertises this as the exact human-readable feature identifier
+`feature.guest_execution.no_shared_storage` in `tx manager capabilities`.
+Bridge detects that identifier and reports storage isolation separately from
+command execution. Detecting the feature does **not** enable execution: the
+Bridge owner-approved argv-based guest execution adapter is still a separate
+implementation gate.
+
+Bridge must:
 - default to no shared-storage access;
 - never enumerate or scan `/sdcard` as part of preflight;
 - never bypass Ternux by invoking `proot-distro login` directly;
 - never silently start a stopped guest;
 - pass command arguments as an argv array, not through host-shell interpolation;
-- verify the installed Ternux version and exact execution contract before enabling guest execution.
+- verify the installed Ternux version and exact execution contract before enabling guest execution;
+- keep guest execution unavailable until local owner approval, bounded execution and audit controls are implemented.
 
-Once the no-storage contract exists, environment identity must remain explicit and guest execution must be separately owner-granted.
+Environment identity must remain explicit and guest execution must be separately owner-granted.
 
 ## Display and GPU
 
