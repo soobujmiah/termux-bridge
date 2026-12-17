@@ -41,7 +41,19 @@ Bridge detects what's already included in Ternux's base and does not reinstall o
 
 ## Guest execution
 
-Use only the installed release's documented execution interface. The documented form `tx distro exec NAME -- COMMAND [ARG ...]` may be used only after confirming it exists in that release's CLI help. Environment identity must be explicit. Do not silently start a stopped guest or install an additional guest.
+Use only the installed release's documented execution interface. The documented form `tx distro exec NAME -- COMMAND [ARG ...]` exists in the current CLI, but **Bridge must not expose it to AI-controlled or remote commands yet**.
+
+The current Ternux implementation routes this command through `tnx_guest_login`, which adds a bind mount for `/sdcard` whenever that path is available on the Native Termux host. That behavior conflicts with Bridge's SD-card/shared-storage default-deny policy. A command-level approval does not make the implicit full shared-storage mount acceptable.
+
+Guest execution remains blocked until Ternux provides a documented, tested no-shared-storage mode (for example, an explicit `--no-shared-storage` option) or a separately approved, narrowly scoped storage grant. Bridge must:
+- default to no shared-storage access;
+- never enumerate or scan `/sdcard` as part of preflight;
+- never bypass Ternux by invoking `proot-distro login` directly;
+- never silently start a stopped guest;
+- pass command arguments as an argv array, not through host-shell interpolation;
+- verify the installed Ternux version and exact execution contract before enabling guest execution.
+
+Once the no-storage contract exists, environment identity must remain explicit and guest execution must be separately owner-granted.
 
 ## Display and GPU
 
@@ -54,3 +66,8 @@ Bridge's baseline is unrooted. Never invoke su or request root by default. A fut
 ## Safety
 
 Do not implicitly install packages, start guests/services, alter display state, request root, or scan shared storage. No reboot or service restart without explicit approval.
+
+
+## Shared-storage default-deny gate
+
+The current upstream Ternux CLI's guest login path automatically binds the host's `/sdcard` when it is available. This is an upstream behavior, not a Bridge permission grant. Until an upstream no-storage option is available and contract-tested, Bridge reports guest execution as unavailable. No AI tool may infer consent from Termux's Android storage permission.
