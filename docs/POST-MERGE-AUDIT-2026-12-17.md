@@ -34,7 +34,7 @@ All six are closed as merged. The final main merge commit is `34807e4b4cc311828d
 - The repository has no `LICENSE` file and no published GitHub Releases.
 - All listed branches report `protected=false`; no branch protection is enforced. Require passing checks and protect `main` before accepting future direct changes.
 - Dependabot is configured, but code scanning, secret scanning and dependency-alert inventory could not be independently verified through the available repository interface. This is not evidence that the alert count is zero.
-- One new open PR exists: [#7 — bump MCP SDK 1.30.0 to 2.3.0](https://github.com/soobujmiah/termux-bridge/pull/7). This is a major SDK upgrade with documented behavior changes; it is intentionally not included in the #1–#6 merge and must pass a dedicated compatibility review before merge.
+- One new open PR exists: [#7 — bump MCP SDK 1.30.0 to 2.3.0](https://github.com/soobujmiah/termux-bridge/pull/7). Its CI run #545 failed in the MCP stdio integration job because MCP 2.3.0 removed `mcp.server.fastmcp` (renamed to `MCPServer`) and the current adapter still imports the v1 API; all four unit-test matrix jobs passed. Keep #7 unmerged until the SDK v2 migration is implemented and the complete integration suite passes.
 
 ## 3. CI and validation evidence
 
