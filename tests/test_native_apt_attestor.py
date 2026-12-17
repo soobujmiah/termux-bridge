@@ -2,8 +2,9 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from termux_bridge.native_apt_attestor import verify_inrelease_signature
+from termux_bridge.native_apt_attestor import _run_gpgv, verify_inrelease_signature
 
 
 class InReleaseAttestorTests(unittest.TestCase):
@@ -49,6 +50,28 @@ class InReleaseAttestorTests(unittest.TestCase):
         self.assertEqual(result.status, "verified")
         self.assertEqual(result.signer_fingerprint, self.fingerprint)
         self.assertEqual(result.blockers, ())
+
+    @patch("termux_bridge.native_apt_attestor.subprocess.run")
+    @patch("termux_bridge.native_apt_attestor.os.access", return_value=True)
+    @patch("termux_bridge.native_apt_attestor.Path.is_file", return_value=True)
+    def test_gpgv_uses_fixed_termux_binary_and_sanitized_environment(
+        self, _is_file, _access, mocked_run
+    ):
+        mocked_run.return_value = SimpleNamespace(returncode=0, stdout="", stderr="")
+        _run_gpgv(["gpgv", "--version"])
+        args, kwargs = mocked_run.call_args
+        self.assertEqual(
+            args[0],
+            ["/data/data/com.termux/files/usr/bin/gpgv", "--version"],
+        )
+        self.assertEqual(kwargs["cwd"], "/")
+        self.assertEqual(
+            kwargs["env"]["PATH"],
+            "/data/data/com.termux/files/usr/bin:/system/bin:/system/xbin",
+        )
+        self.assertNotIn("LD_PRELOAD", kwargs["env"])
+        self.assertNotIn("PYTHONPATH", kwargs["env"])
+
 
     def test_unpinned_signer_is_rejected(self):
         result = verify_inrelease_signature(
