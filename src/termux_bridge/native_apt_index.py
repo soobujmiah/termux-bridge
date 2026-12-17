@@ -13,14 +13,14 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 _CLEAR_SIGNED = re.compile(
-    r"\\A-----BEGIN PGP SIGNED MESSAGE-----\\r?\\n"
-    r"(?:[^\\r\\n]*\\r?\\n)*?\\r?\\n"
+    r"\A-----BEGIN PGP SIGNED MESSAGE-----\r?\n"
+    r"(?:[^\r\n]*\r?\n)*?\r?\n"
     r"(?P<payload>.*?)"
-    r"\\r?\\n-----BEGIN PGP SIGNATURE-----",
+    r"\r?\n-----BEGIN PGP SIGNATURE-----",
     re.DOTALL,
 )
-_SHA256_HEADER = re.compile(r"(?m)^SHA256:\\s*$")
-_HASH_ROW = re.compile(r"(?m)^\\s*([0-9A-Fa-f]{64})\\s+([0-9]+)\\s+([^\\r\\n]+?)\\s*$")
+_SHA256_HEADER = re.compile(r"(?m)^SHA256:\s*$")
+_HASH_ROW = re.compile(r"(?m)^\s*([0-9A-Fa-f]{64})\s+([0-9]+)\s+([^\r\n]+?)\s*$")
 
 
 @dataclass(frozen=True)

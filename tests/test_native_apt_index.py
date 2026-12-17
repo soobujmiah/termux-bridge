@@ -11,19 +11,19 @@ class ReleaseIndexAttestorTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.index = self.root / "Packages.xz"
-        self.content = b"package-index-fixture\\n"
+        self.content = b"package-index-fixture\n"
         self.index.write_bytes(self.content)
         digest = hashlib.sha256(self.content).hexdigest()
         self.release = self.root / "InRelease"
         self.release.write_text(
-            "-----BEGIN PGP SIGNED MESSAGE-----\\n"
-            "Hash: SHA256\\n\\n"
-            "Origin: Termux\\n"
-            "SHA256:\\n"
-            f" {digest} {len(self.content)} main/binary-aarch64/Packages.xz\\n"
-            "-----BEGIN PGP SIGNATURE-----\\n"
-            "fixture-signature\\n"
-            "-----END PGP SIGNATURE-----\\n",
+            "-----BEGIN PGP SIGNED MESSAGE-----\n"
+            "Hash: SHA256\n\n"
+            "Origin: Termux\n"
+            "SHA256:\n"
+            f" {digest} {len(self.content)} main/binary-aarch64/Packages.xz\n"
+            "-----BEGIN PGP SIGNATURE-----\n"
+            "fixture-signature\n"
+            "-----END PGP SIGNATURE-----\n",
             encoding="utf-8",
         )
 
