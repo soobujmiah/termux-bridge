@@ -107,6 +107,16 @@ After this operation, 4096 B of additional disk space will be used.
                 lists_dir=self.lists, clock=lambda: self.now,
             )
 
+    def test_parses_kilobyte_and_megabyte_simulation_sizes(self):
+        result = self.resolve(simulation=CommandResult(
+            0,
+            "Inst git (2.50.0 stable [aarch64])\\n"
+            "Need to get 1.5 MB of archives.\\n"
+            "After this operation, 2.25 MiB of additional disk space will be used.\\n",
+        ))
+        self.assertEqual(result.download_bytes, 1_500_000)
+        self.assertEqual(result.additional_disk_bytes, int(2.25 * 1024 * 1024))
+
     def test_plan_digest_is_deterministic(self):
         self.assertEqual(self.resolve().plan_digest, self.resolve().plan_digest)
 
