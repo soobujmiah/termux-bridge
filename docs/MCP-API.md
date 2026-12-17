@@ -1,6 +1,6 @@
 # MCP Interface and Provider Adapter Contract
 
-**Status:** Initial local stdio adapter implemented. Hosted ChatGPT adapter, production remote endpoint, and intelligent dependency/job tools are not yet accepted as complete.
+**Status:** Local stdio adapter and initial Native tracked-job tools implemented behind the device-local Full Access grant. Hosted ChatGPT adapter, production remote endpoint, dependency planning/install, and restart recovery remain incomplete.
 
 ## Design rule
 
@@ -27,14 +27,16 @@ Never expose a raw device shell or unauthenticated listener.
 | workspace_list | List configured workspace roots | Planned |
 | filesystem_read | Read inside approved roots | Planned |
 | filesystem_write | Write inside approved roots | Approval-gated, not implemented |
-| terminal_run | Run argv in explicit environment | Approval-gated; implementation status varies by branch |
+| bridge_terminal_execute | Run a bounded Native shell command | Implemented only under device-local Full Access |
+| bridge_job_submit | Start a tracked Native shell job | Implemented only under device-local Full Access |
+| bridge_job_get / bridge_job_list | Inspect job state and recent jobs | Implemented |
+| bridge_job_logs | Retrieve bounded job output | Implemented; output is not yet redacted |
+| bridge_job_cancel | Cancel a Bridge-owned job process group | Implemented, best-effort |
 | dependency_discover | Discover package managers, installed tools and versions | Planned |
 | dependency_plan | Resolve a requested toolchain to compatible environment/package plan | Planned |
 | dependency_approve | Approve an exact immutable installation plan | Planned |
 | dependency_install | Execute the approved plan as a tracked job | Not implemented |
-| job_get / job_wait | Inspect or wait for a job's state and progress | Planned |
-| job_logs | Retrieve bounded, redacted job output | Planned |
-| job_cancel | Cancel a Bridge-owned job where safe | Planned |
+| job_wait | Wait for completion with streaming notifications | Planned |
 | artifact_list / artifact_get | Retrieve Bridge-produced artifacts | Planned |
 | audit_recent | Read redacted audit events | Planned |
 
@@ -73,7 +75,7 @@ A command request includes explicit environment, non-empty argv array, optional 
 
 Each job has an opaque ID, owner client, environment, action type, timestamps, state, exit status, bounded output, approval reference, and artifact references. Clients may inspect/cancel only their own jobs unless owner policy explicitly grants administration.
 
-The current implementation includes a SQLite-backed storage foundation for owner-scoped job records, parent-job references, validated state transitions, immutable approval references, bounded JSON results, and bounded logs. It does not yet spawn or recover processes, execute package operations, or resume parent tasks. Those remain separate orchestration work.
+The current implementation includes SQLite-backed owner-scoped job records and a Native-only executor exposed through MCP when device-local Full Access is enabled. It starts bounded-timeout shell jobs, stores bounded stdout/stderr logs, returns status and exit information, and supports best-effort cancellation of the job-owned process group. It does not yet redact secrets from logs, recover/reconcile stale running jobs after Bridge restart, report measured progress, execute approved package-manager plans, or resume parent tasks. Those remain separate orchestration work.
 
 Cancellation is best-effort and must target only Bridge-owned processes. Package managers may have unsafe interruption points; cancellation must report whether the process was stopped and whether package state may need repair.
 
