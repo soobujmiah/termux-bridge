@@ -1,5 +1,7 @@
 # Repository Audit Addendum — 2026-12-17
 
+> **Historical pre-merge snapshot.** This document records the repository state before PRs #1–#6 were merged into `main`. For the current merged baseline, see [Post-merge audit — 2026-12-17](POST-MERGE-AUDIT-2026-12-17.md).
+
 **Reviewed branch:** `feat/ternux-first-modular-install`  
 **Reviewed code revision before this addendum:** `fe56fbdb02aad6cc76cb2c6aa1882df8eb71ed8b`  
 **PR:** [#6](https://github.com/soobujmiah/termux-bridge/pull/6), Draft / Open / Unmerged  
