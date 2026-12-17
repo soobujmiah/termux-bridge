@@ -1,13 +1,13 @@
 # Termux Bridge — Post-merge Repository Audit
 
 **Audit date:** 2026-12-17  
-**Audited baseline:** `main` after PR #9 (post-merge commit `6046b95f3a0b4c35dcbefc621d9957b5d154ce2c`; documentation refresh follows)  
-**Validation:** [Main CI run #549](https://github.com/soobujmiah/termux-bridge/actions/runs/50116045219) — success, Python 3.11–3.14 matrix plus MCP SDK stdio integration.  
+**Audited baseline:** `main` after PR #10 (merge commit `9b274428fa69736225d6989a2d9865da4395557c`)  
+**Validation:** [Main CI run #50119184184](https://github.com/soobujmiah/termux-bridge/actions/runs/50119184184) — success, Python 3.11–3.14 matrix plus MCP SDK stdio integration.  
 **Scope:** all merged PRs #1–#6, tracked repository inventory, Core, policy, Native execution, Ternux discovery, jobs/sessions, APT planning, relay, OAuth/MCP gateway, tests, CI, documentation, release posture.
 
 ## 1. Executive result
 
-Implementation/documentation PRs #1–#6 and follow-up hardening/integration PRs #8–#9 have been merged in dependency order. The executable product is now present on the default `main` branch; a fresh clone of `main` contains the Python package, tests, workflow, scripts and project documentation.
+Implementation/documentation PRs #1–#6, follow-up hardening/integration PRs #8–#9, and the Ternux storage-isolation discovery PR #10 have been merged in dependency order. The executable product is now present on the default `main` branch; a fresh clone of `main` contains the Python package, tests, workflow, scripts and project documentation.
 
 This is an integration milestone, **not a production or device-acceptance milestone**. CI passes on Ubuntu. The repository still lacks verified Ternux guest command execution, a trusted Android owner-confirmation UI, an executable package-install workflow, production OAuth/CIMD/mTLS configuration, and a real ChatGPT-to-device end-to-end acceptance run.
 
@@ -25,6 +25,7 @@ The accepted product boundary is Ternux-first: Native Termux is the required And
 | #4 | Phase 2 documentation/readiness audit | Merged into Phase 2, then included in `main` |
 | #5 | Android preflight and acceptance runbook | Merged into session-ownership branch, then included in `main` |
 | #6 | Ternux-first baseline, adaptive discovery and dependency planning | Merged into session-ownership branch, then included in `main` |
+| #10 | Detect Ternux's explicit no-shared-storage guest execution feature; keep Bridge execution disabled pending its own owner-approved adapter | Merged into `main` at `9b274428` |
 
 All six are closed as merged. The final main merge commit is `34807e4b4cc311828d568da3dd98b0da8b430f42`.
 
@@ -34,7 +35,7 @@ All six are closed as merged. The final main merge commit is `34807e4b4cc311828d
 - The repository has no `LICENSE` file and no published GitHub Releases.
 - All listed branches report `protected=false`; no branch protection is enforced. Require passing checks and protect `main` before accepting future direct changes.
 - Dependabot is configured, but code scanning, secret scanning and dependency-alert inventory could not be independently verified through the available repository interface. This is not evidence that the alert count is zero.
-- One open PR remains: [#7 — bump MCP SDK 1.30.0 to 2.3.0](https://github.com/soobujmiah/termux-bridge/pull/7). Its CI run #545 failed in the MCP stdio integration job because MCP 2.3.0 removed `mcp.server.fastmcp` (renamed to `MCPServer`) and the current adapter still imports the v1 API; all four unit-test matrix jobs passed. Keep #7 unmerged until the SDK v2 migration is implemented and the complete integration suite passes.
+- One open PR remains in this repository: [#7 — bump MCP SDK 1.30.0 to 2.3.0](https://github.com/soobujmiah/termux-bridge/pull/7). Its CI run #545 failed in the MCP stdio integration job because MCP 2.3.0 removed `mcp.server.fastmcp` (renamed to `MCPServer`) and the current adapter still imports the v1 API; all four unit-test matrix jobs passed. Keep #7 unmerged until the SDK v2 migration is implemented and the complete integration suite passes.
 
 ## 3. CI and validation evidence
 
@@ -65,9 +66,9 @@ The Android runbook contains an owner-reported earlier run (169 passed, 6 option
 
 ### P0 — Ternux guest execution conflicts with shared-storage default-deny
 
-The current upstream Ternux `tx distro exec NAME -- COMMAND` route calls `tnx_guest_login`, which automatically binds the host `/sdcard` whenever it is available. This is incompatible with Bridge's default-deny policy for SD-card/shared storage. The Bridge adapter therefore exposes `ternux.guest_execution` as unavailable and does not invoke this command. A per-command owner approval is not sufficient to justify an implicit whole-storage mount.
+The current upstream Ternux `tx distro exec NAME -- COMMAND` route calls `tnx_guest_login`, which automatically binds the host `/sdcard` whenever it is available. This is incompatible with Bridge's default-deny policy for SD-card/shared storage. Bridge PR #10 now detects the exact advertised feature identifier `feature.guest_execution.no_shared_storage` and reports storage isolation separately. It still exposes `ternux.guest_execution` as unavailable and does not invoke the command.
 
-Guest execution requires an upstream, documented and tested no-shared-storage mode (or an explicit narrowly scoped storage-grant contract). Bridge must not bypass Ternux by calling `proot-distro login` directly and must not enumerate shared storage during preflight.
+Upstream implementation is proposed in [Ternux PR #423](https://github.com/soobujmiah/ternux/pull/423), which is not yet merged. Even after the upstream option is merged and installed, Bridge command execution remains blocked until its separate owner-approved argv-based executor, bounded execution, and audit controls are implemented. A per-command owner approval is not sufficient to justify an implicit whole-storage mount. Bridge must not bypass Ternux by calling `proot-distro login` directly and must not enumerate shared storage during preflight.
 
 ### P0 — Ternux-first product contract is not yet enforced by runtime
 
