@@ -92,6 +92,8 @@ class NativeSessionManager:
         self.idle_timeout_seconds = idle_timeout_seconds
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.RLock()
+        self._close_all_lock = threading.Lock()
+        self._closing_all = False
 
     def _require_enabled(self) -> None:
         if not self.enabled:
@@ -160,6 +162,8 @@ class NativeSessionManager:
         working_dir = self._canonical_cwd(cwd or self.default_cwd)
         self._expire_idle_sessions()
         with self._lock:
+            if self._closing_all:
+                raise RuntimeError("session_manager_closing")
             if len(self._sessions) >= self.max_sessions:
                 raise RuntimeError("session_capacity_exceeded")
             master_fd, slave_fd = pty.openpty()
@@ -339,8 +343,14 @@ class NativeSessionManager:
             ]
 
     def close_all(self) -> None:
-        with self._lock:
-            sessions = list(self._sessions.values())
-            self._sessions.clear()
-        for session in sessions:
-            self._dispose_session(session, terminate=True)
+        with self._close_all_lock:
+            with self._lock:
+                self._closing_all = True
+                sessions = list(self._sessions.values())
+                self._sessions.clear()
+            try:
+                for session in sessions:
+                    self._dispose_session(session, terminate=True)
+            finally:
+                with self._lock:
+                    self._closing_all = False
