@@ -177,6 +177,24 @@ def build_gateway(*, store: RelayQueue, issuer: str, audience: str,
         )
 
     @mcp.tool()
+    async def bridge_dependency_plan(
+        device_id: str, packages: list[str], environment: str = "native",
+        wait_seconds: int = 75,
+    ) -> dict[str, Any]:
+        """Preview a Native Termux package plan; this is read-only and never installs."""
+        if environment != "native":
+            return {
+                "ok": False,
+                "status": "unsupported",
+                "error": "dependency_planning_supports_native_only",
+                "executed": False,
+            }
+        return await submit_and_wait(
+            authorized_client(), device_id, "bridge.dependency.plan",
+            {"packages": packages, "environment": environment}, wait_seconds,
+        )
+
+    @mcp.tool()
     async def bridge_policy_preview(
         device_id: str, operation: str, environment: str,
         target_path: str | None = None, wait_seconds: int = 75,
