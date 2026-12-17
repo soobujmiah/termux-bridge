@@ -55,7 +55,7 @@ A request such as “install Blender and create a scene” or “build this Rust
 7. **Verify:** check package status, executable path, version, and a safe smoke test. Package-manager success alone is insufficient.
 8. **Resume:** continue the original task only after successful verification. If installation fails, return the failure and a safe recovery proposal; do not repeatedly retry or mutate automatically.
 
-Expected job states include queued, awaiting_approval, running, waiting_for_dependency, verifying, succeeded, failed, cancelled, and timed_out. Progress must be labelled as measured or estimated; do not fabricate percentages.
+Expected job states include queued, awaiting_approval, running, waiting_for_dependency, verifying, succeeded, failed, cancelled, timed_out, and interrupted. Progress must be labelled as measured or estimated; do not fabricate percentages.
 
 ## Package-manager and environment policy
 
@@ -75,7 +75,7 @@ A command request includes explicit environment, non-empty argv array, optional 
 
 Each job has an opaque ID, owner client, environment, action type, timestamps, state, exit status, bounded output, approval reference, and artifact references. Clients may inspect/cancel only their own jobs unless owner policy explicitly grants administration.
 
-The current implementation includes SQLite-backed owner-scoped job records and a Native-only executor exposed through MCP when device-local Full Access is enabled. It starts bounded-timeout shell jobs, stores bounded stdout/stderr logs, returns status and exit information, and supports best-effort cancellation of the job-owned process group. It does not yet redact secrets from logs, recover/reconcile stale running jobs after Bridge restart, report measured progress, execute approved package-manager plans, or resume parent tasks. Those remain separate orchestration work.
+The current implementation includes SQLite-backed owner-scoped job records and a Native-only executor exposed through MCP when device-local Full Access is enabled. It starts bounded-timeout shell jobs, stores bounded stdout/stderr logs, returns status and exit information, and supports best-effort cancellation of the job-owned process group. On Bridge startup, a single-instance OS lock protects reconciliation of stale `running` records into the terminal `interrupted` state. This state explicitly means the Bridge lost process ownership; the old child may still be running, and Bridge neither resumes nor kills it. The lock prevents a second Bridge executor from misclassifying another live instance's jobs. Logs are bounded but not yet secret-redacted. Measured progress, approved package-manager plans, and parent-task resumption remain unimplemented. Those remain separate orchestration work.
 
 Cancellation is best-effort and must target only Bridge-owned processes. Package managers may have unsafe interruption points; cancellation must report whether the process was stopped and whether package state may need repair.
 
