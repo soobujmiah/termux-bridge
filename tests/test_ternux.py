@@ -137,11 +137,16 @@ class TernuxTests(unittest.TestCase):
         self.assertEqual(base.status.value, "available")
         self.assertFalse(base.details["full_base_profile_verified"])
         self.assertEqual(base.details["required_toolset_status"], "unverified")
+        storage = next(cap for cap in caps
+                       if cap.capability_id == "ternux.guest_execution_storage_isolation")
+        self.assertEqual(storage.status.value, "unavailable")
+        self.assertFalse(storage.details["supported"])
         execution = next(cap for cap in caps if cap.capability_id == "ternux.guest_execution")
         self.assertEqual(execution.status.value, "unavailable")
         self.assertEqual(
             execution.details["reason"], "shared_storage_default_deny_contract_missing"
         )
+        self.assertFalse(execution.details["storage_isolation_supported"])
         self.assertEqual(env.details["snapshots"]["guests"]["guests"][0]["name"], "debian")
         display = next(cap for cap in caps if cap.capability_id == "ternux.displays")
         self.assertFalse(display.details["health_verified"])
@@ -150,6 +155,35 @@ class TernuxTests(unittest.TestCase):
         self.assertEqual(autostart.details["state"], "disabled")
         self.assertEqual(autostart.details["scope"], "ternux_manager_service")
         self.assertFalse(autostart.details["lifecycle_mutated"])
+
+    @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
+    def test_no_shared_storage_feature_is_detected_but_execution_stays_disabled(self, _which):
+        capabilities = (
+            "manager.adb │ Read-only ADB diagnostic\\n"
+            "manager.capabilities │ List operations\\n"
+            "manager.displays │ Read-only displays\\n"
+            "manager.guests │ Read-only guests\\n"
+            "manager.status │ Read-only status\\n"
+            "manager.start │ Start service\\n"
+            "feature.guest_execution.no_shared_storage │ Explicitly skips /sdcard and scoped storage binds"
+        )
+        runner = FakeRunner(_results(capabilities_stdout=capabilities))
+        _env, caps, probes, warnings = TernuxAdapter(runner).inspect()
+        storage = next(cap for cap in caps
+                       if cap.capability_id == "ternux.guest_execution_storage_isolation")
+        self.assertEqual(storage.status.value, "available")
+        self.assertTrue(storage.details["supported"])
+        self.assertTrue(storage.details["skips_default_sdcard_bind"])
+        self.assertTrue(storage.details["skips_scoped_storage_grants"])
+        operations = next(cap for cap in caps if cap.capability_id == "ternux.manager_operations")
+        self.assertIn("feature.guest_execution.no_shared_storage", operations.details["features"])
+        execution = next(cap for cap in caps if cap.capability_id == "ternux.guest_execution")
+        self.assertEqual(execution.status.value, "unavailable")
+        self.assertEqual(execution.details["reason"], "bridge_execution_adapter_not_implemented")
+        self.assertTrue(execution.details["storage_isolation_supported"])
+        self.assertEqual(len(runner.calls), 6)
+        self.assertEqual(warnings, [])
+        self.assertTrue(all(call[0] == "tx" for call in runner.calls))
 
     @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
     def test_unknown_schema_is_unverified_not_available(self, _which):
