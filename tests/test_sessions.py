@@ -1,4 +1,5 @@
 import tempfile
+import threading
 import time
 import unittest
 
@@ -68,6 +69,56 @@ class NativeSessionManagerTests(unittest.TestCase):
         result = manager.close(session.session_id)
         self.assertEqual(result.status, "closed")
         self.assertEqual(manager.list_sessions(), [])
+
+    def test_waiting_read_does_not_block_write_to_same_session(self):
+        manager = self.make_manager(max_wait_seconds=1)
+        session = manager.start()
+        read_started = threading.Event()
+        read_result = []
+
+        def wait_for_output():
+            read_started.set()
+            read_result.append(manager.read(session.session_id, wait_seconds=0.8))
+
+        reader = threading.Thread(target=wait_for_output)
+        try:
+            reader.start()
+            self.assertTrue(read_started.wait(timeout=1))
+            time.sleep(0.05)
+            started = time.monotonic()
+            manager.write(session.session_id, "printf 'same-session-wakeup\\n'\\n")
+            elapsed = time.monotonic() - started
+            reader.join(timeout=1.2)
+            self.assertFalse(reader.is_alive(), "read did not wake after same-session input")
+            self.assertLess(elapsed, 0.4, "write waited behind the blocking read")
+            self.assertIn("same-session-wakeup", "".join(item.output for item in read_result))
+        finally:
+            manager.close_all()
+            reader.join(timeout=1)
+
+    def test_waiting_read_does_not_block_unrelated_session_write_or_close(self):
+        manager = self.make_manager(max_wait_seconds=1)
+        waiting = manager.start()
+        other = manager.start()
+        read_started = threading.Event()
+        reader = threading.Thread(
+            target=lambda: (read_started.set(), manager.read(waiting.session_id, wait_seconds=0.8))
+        )
+        try:
+            reader.start()
+            self.assertTrue(read_started.wait(timeout=1))
+            time.sleep(0.05)
+            started = time.monotonic()
+            manager.write(other.session_id, "printf 'other-session-wakeup\\n'\\n")
+            self.assertLess(time.monotonic() - started, 0.4)
+            started = time.monotonic()
+            manager.close(other.session_id)
+            self.assertLess(time.monotonic() - started, 0.4)
+            reader.join(timeout=1.2)
+            self.assertFalse(reader.is_alive())
+        finally:
+            manager.close_all()
+            reader.join(timeout=1)
 
     def test_missing_session_is_rejected(self):
         manager = self.make_manager()
