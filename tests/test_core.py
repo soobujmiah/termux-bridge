@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from termux_bridge.core import BridgeCore, CoreError
@@ -188,7 +189,7 @@ class CoreApiTests(unittest.TestCase):
                 native_full_access_enabled=True,
             )
             terminal = NativeTerminalExecutor(enabled=True, default_cwd=directory)
-            jobs = NativeJobExecutor(JobStore(__import__("pathlib").Path(directory) / "jobs.sqlite3"), terminal)
+            jobs = NativeJobExecutor(JobStore(Path(directory) / "jobs.sqlite3"), terminal)
             core = BridgeCore(policy_context=context, terminal_executor=terminal, job_executor=jobs)
             try:
                 names = {item["name"] for item in core.list_tools()}
