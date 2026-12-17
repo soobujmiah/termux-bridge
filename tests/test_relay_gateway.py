@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import sqlite3
 from pathlib import Path
 import tempfile
@@ -111,6 +112,7 @@ class RelayStoreTests(unittest.TestCase):
         db.execute("CREATE INDEX relay_queue_idx ON relay_requests(device_id,status,created_at)")
         db.commit()
         db.close()
+        os.chmod(path, 0o600)
 
         migrated = RelayQueue(
             path, signature_verifier=lambda *args: True, clock=lambda: self.now[0]
