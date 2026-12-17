@@ -47,12 +47,13 @@ class ReleaseIndexAttestorTests(unittest.TestCase):
         return run
 
     def verify(self, **kwargs):
+        run = kwargs.pop("run", self.runner())
         return verify_release_index_hash(
             self.release, self.index,
             release_path="main/binary-aarch64/Packages.xz",
             keyrings=[self.keyring],
             allowed_fingerprints=[self.fingerprint],
-            run=self.runner(), clock=lambda: self.now, **kwargs,
+            run=run, clock=lambda: self.now, **kwargs,
         )
 
     def test_exact_signed_release_hash_and_size(self):
