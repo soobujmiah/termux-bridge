@@ -200,6 +200,7 @@ See [Roadmap](docs/ROADMAP.md) for phase status and evidence.
 - [Remote connectivity implementation plan](docs/REMOTE-CONNECTIVITY-IMPLEMENTATION-PLAN.md)
 - [Plugin distribution and release](docs/PLUGIN-DISTRIBUTION.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Post-merge repository audit — 2026-12-17](docs/POST-MERGE-AUDIT-2026-12-17.md)
 - [Historical implementation and readiness audit — 2026-12-17](docs/AUDIT-2026-12-17.md)
 - [Contributing](CONTRIBUTING.md)
 
