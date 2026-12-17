@@ -40,7 +40,7 @@ class McpSdkIntegrationTests(unittest.TestCase):
                     names = {tool.name for tool in listed.tools}
                     self.assertEqual(
                         names,
-                        {"bridge_inspect", "bridge_policy_preview"},
+                        {"bridge_inspect", "bridge_dependency_plan", "bridge_policy_preview"},
                     )
 
                     result = await session.call_tool(
@@ -59,6 +59,76 @@ class McpSdkIntegrationTests(unittest.TestCase):
                     self.assertFalse(payload["data"]["executed"])
 
         asyncio.run(exercise())
+
+
+    def test_real_stdio_server_supports_persistent_sessions_after_local_grant(self):
+        from termux_bridge.local_config import save_native_full_access
+
+        async def exercise(prefix: Path, home: Path):
+            config = prefix / "etc" / "termux-bridge" / "config.json"
+            save_native_full_access(True, config)
+            params = StdioServerParameters(
+                command=sys.executable,
+                args=["-m", "termux_bridge", "serve-mcp"],
+                env={
+                    "PYTHONPATH": str(ROOT / "src"),
+                    "PATH": os.environ.get("PATH", ""),
+                    "PREFIX": str(prefix),
+                    "HOME": str(home),
+                    "SHELL": shutil.which("bash") or shutil.which("sh") or "/bin/sh",
+                },
+            )
+            async with stdio_client(params) as (read_stream, write_stream):
+                async with ClientSession(read_stream, write_stream) as session:
+                    await session.initialize()
+                    listed = await session.list_tools()
+                    names = {tool.name for tool in listed.tools}
+                    self.assertIn("bridge_terminal_session_start", names)
+                    self.assertIn("bridge_terminal_session_write", names)
+                    self.assertIn("bridge_terminal_session_read", names)
+                    self.assertIn("bridge_terminal_session_close", names)
+
+                    started = await session.call_tool(
+                        "bridge_terminal_session_start", arguments={"cwd": str(home)}
+                    )
+                    payload = json.loads(next(
+                        item.text for item in started.content
+                        if getattr(item, "type", None) == "text"
+                    ))
+                    self.assertTrue(payload["ok"])
+                    sid = payload["data"]["session_id"]
+                    try:
+                        await session.call_tool(
+                            "bridge_terminal_session_write",
+                            arguments={"session_id": sid, "data": "export SDK_SESSION_TEST=active\\nprintf '%s\\n' \"$SDK_SESSION_TEST\"\\n"},
+                        )
+                        output = ""
+                        for _ in range(15):
+                            result = await session.call_tool(
+                                "bridge_terminal_session_read",
+                                arguments={"session_id": sid, "wait_seconds": 0.1},
+                            )
+                            block = next(
+                                item.text for item in result.content
+                                if getattr(item, "type", None) == "text"
+                            )
+                            output += json.loads(block)["data"]["output"]
+                            if "active" in output:
+                                break
+                        self.assertIn("active", output)
+                    finally:
+                        await session.call_tool(
+                            "bridge_terminal_session_close",
+                            arguments={"session_id": sid},
+                        )
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            prefix = root / "prefix"
+            home = root / "home"
+            prefix.mkdir()
+            home.mkdir()
+            asyncio.run(exercise(prefix, home))
 
     def test_real_stdio_server_executes_command_only_after_local_full_access_grant(self):
         from termux_bridge.local_config import save_native_full_access

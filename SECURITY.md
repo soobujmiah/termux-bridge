@@ -4,6 +4,8 @@
 
 Security fixes are currently developed on the `feature/phase-1-native-core` branch. There is no stable release yet.
 
+See [Security Disclosure Draft](legal/SECURITY-DISCLOSURE-DRAFT.md) for the intended private reporting process. A monitored security contact still needs to be configured.
+
 ## Reporting a vulnerability
 
 Please do not disclose suspected vulnerabilities in public issues or pull requests.

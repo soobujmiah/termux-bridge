@@ -13,6 +13,9 @@ dependencies = []
 
 [project.optional-dependencies]
 mcp = ["mcp==1.30.0"]
+relay = ["cryptography>=41.0"]
+oauth = ["PyJWT[crypto]>=2.8"]
+relay-server = ["cryptography>=41.0", "uvicorn>=0.30"]
 
 [project.scripts]
 termux-bridge = "termux_bridge.cli:main"
