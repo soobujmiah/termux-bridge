@@ -1,88 +1,130 @@
 # Roadmap
 
-**Product direction:** ChatGPT-first, universal architecture.
-**Release direction:** Complete development, submit to the ChatGPT Plugins Directory, then install and test the published app on the owner's account.
-**Status:** Proposed. No implementation phase is complete.
+**Product direction:** ChatGPT-first, provider-neutral execution core.
+**Current integration branch:** `feat/ternux-first-modular-install` (Draft PR #6).
+**Current state:** Native Termux bounded shell execution, persistent PTY sessions, durable tracked jobs, crash reconciliation, and read-only dependency-plan preview are implemented. Latest CI run #489 passed 210 unit tests on Python 3.11–3.14 and 3 MCP SDK integration tests. Real Android/Ternux guest execution acceptance remains pending.
 
 ## Phase 0 — Product and integration feasibility
 
 - [x] Establish documentation-first baseline.
-- [x] Record Decision C: ChatGPT-first UX, provider-neutral Core.
-- [x] Record current custom MCP web-only limitation.
-- [x] Record Plugins Directory visibility and plan/surface-dependent app access.
-- [x] Owner selected post-development Plugin Directory submission and install-test route.
-- [ ] Owner approves implementation scope, threat model, and initial supported Termux/Ternux versions.
-- [ ] Select license.
+- [x] Record ChatGPT-first UX and provider-neutral Core decision.
+- [x] Record current ChatGPT custom-MCP web/mobile limitations.
+- [x] Define Plugin Directory submission and owner-account install-test route.
+- [ ] Select project license.
+- [ ] Complete full Git-history secret audit and security-alert review.
 
-**Exit gate:** Architecture has a credible path through development, private web verification where eligible, public app submission, and post-publication install testing. Direct mobile Go compatibility remains an explicit empirical test, not an assumption.
+## Phase 1 — Native Termux Core
 
-## Phase 1 — Native Termux Core foundation
+- [x] Python package skeleton and standard-library-only core.
+- [x] Read-only Native Termux detection and documented Ternux probes, including manager autostart status.
+- [x] Structured capability report; unknown schemas remain unverified.
+- [x] Bounded discovery subprocess runner with process-group cleanup.
+- [x] Fail-closed policy preview and audit event helpers.
+- [x] Provider-neutral Core API.
+- [x] Optional MCP stdio adapter.
+- [x] In-memory authentication, pairing, replay and relay prototypes (not production authentication).
+- [x] Owner-controlled local Full Access configuration; Safe mode remains default.
+- [x] Native Termux bounded non-interactive shell executor.
+- [x] Conditional Core/MCP terminal tool registration after local owner grant.
+- [x] Full CI on Python 3.11, 3.12, 3.13 and 3.14; latest run #489 passed (210 unit tests per interpreter plus 3 MCP SDK integration tests).
+- [x] Add read-only Android background lifecycle discovery for Wake Lock command presence and Android build properties (current lock state, battery exemption and OEM policy remain unknown).
+- [ ] Validate on the owner's actual Native Termux device.
+- [ ] Capture real Ternux schema fixtures and approve compatibility.
+- [ ] Validate MCP with MCP Inspector.
 
-- [ ] Project skeleton and pinned toolchain.
-- [ ] Read-only Native Termux detection.
-- [ ] Read-only Ternux capability/guest discovery.
-- [ ] Versioned capability registry and fixtures.
-- [ ] CI and unit tests.
+## Phase 2 — Terminal and filesystem experience
 
-## Phase 2 — Local Core and MCP
-
-- [ ] Provider-neutral Core API.
-- [ ] Local MCP stdio transport.
-- [ ] Read-only status/capability tools.
-- [ ] Structured errors and bounded output.
-- [ ] Local interoperability tests (protocol only).
-
-## Phase 3 — Policy, execution, and artifacts
-
-- [ ] Safe policy engine and approvals.
-- [ ] Explicit environment command adapter.
-- [ ] Scoped filesystem operations.
-- [ ] Job lifecycle, timeout, ownership, cancellation.
+- [x] Native Termux shell command execution with 32 KiB command cap.
+- [x] Per-command timeout (maximum 120 seconds).
+- [x] Bounded stdout/stderr (64 KiB per stream) and truncation reporting.
+- [x] POSIX process-group cleanup on timeout.
+- [x] Device-local enable/disable commands and owner-only config permissions.
+- [x] Persistent PTY/interactive terminal sessions (owner-gated, bounded, process-local).
+- [x] SQLite-backed durable job metadata: owner-scoped records, parent links, immutable approval references, validated state transitions, and bounded logs.
+- [ ] Optional owner-approved, job-scoped Termux Wake Lock acquire/release with strict ownership and cleanup.
+- [x] Native Termux tracked job execution with durable metadata, bounded logs, cancellation, process ownership, and conservative restart reconciliation (no automatic resume/reattach).
+- [ ] Parent/child task dependency graph so a task can wait for installation and resume only after verification.
+- [ ] Structured filesystem read/write/delete tools across Termux userland.
 - [ ] Artifact collection and controlled retrieval.
-- [ ] Audit store and secret redaction.
+- [ ] Resource quotas and descendant containment beyond ordinary process groups.
 
-## Phase 4 — Ternux and workload adapters
+## Phase 3 — Policy, approvals and audit
 
-- [ ] Versioned Ternux compatibility fixtures.
-- [ ] Optional guest execution.
-- [ ] Dependency plan and approval workflow.
-- [ ] Verified GPU/GUI workload adapter.
+- [x] Safe-mode workspace confinement and traversal/symlink checks.
+- [x] Native Full Access filesystem policy when locally enabled.
+- [x] Emergency Lock.
+- [x] Explicit approval-required decisions for structured delete, package install, network exposure, service restart and reboot operations.
+- [ ] Trusted approval verification and owner approval UX.
+- [ ] Durable, tamper-evident audit storage.
+- [ ] Command-level high-impact action controls before remote Full Access is exposed.
+
+**Full Access warning:** arbitrary shell commands can perform operations equivalent to structured delete/install/lifecycle tools. The local Full Access toggle is therefore a broad trust grant, not per-command approval.
+
+## Phase 4 — Ternux, dependencies and workload orchestration
+
+- [x] Add read-only Native Termux `pkg` detection and deterministic dependency-plan preview; unknown source/version/dependency/storage metadata blocks approval and execution.
+- [x] Reconcile relay interrupted-response schema, legacy SQLite migration, replay-claim retention, bounded recovery logging, and executor lock lifetime.
+- [ ] Stable public Ternux adapter contract and compatibility negotiation.
+- [ ] Runtime capability discovery across Native Termux and Ternux-managed environments.
+- [ ] Versioned Ternux compatibility fixtures and contract tests; isolate release-specific changes to adapters.
+- [ ] Explicit Native-vs-guest environment selection and documented guest execution.
+- [ ] Generic dependency discovery and resolver for arbitrary tools/toolchains (not a hard-coded Blender/Rust catalogue).
+- [ ] Installation plans with package source, version, target environment, dependencies, storage/download estimates, privileges and side effects.
+- [ ] Immutable approval binding between the reviewed plan and the executed install.
+- [ ] Native and guest package-manager adapters with Ternux ownership preserved.
+- [ ] Durable tracked jobs for installs, builds, tests and renders; progress, bounded logs, cancellation and recovery semantics.
+- [ ] Post-install verification (exit status, executable, version and smoke test) before resuming the parent task.
+- [ ] Verified GUI/GPU workload adapter; report headless alternatives where supported.
 - [ ] Integrate existing Blender GPU MCP without duplicating its responsibilities.
+- [ ] Resource-aware scheduling and storage checks for large workloads.
 
 ## Phase 5 — Secure remote connectivity
 
-- [ ] Pairing, identity, revocation, replay protection.
-- [ ] Device-initiated outbound channel.
-- [ ] Relay isolation and authorization.
-- [ ] Remote security and recovery tests.
+- [x] Initial in-memory credentials, scopes, expiry, revocation and nonce replay primitives.
+- [x] Request-bound HMAC primitive (transitional; not production identity).
+- [x] Owner-issued single-use pairing-code primitive.
+- [x] Bounded relay envelope codec.
+- [x] In-memory relay broker prototype with bounded queues, leases and owner-gated grants.
+- [x] Device-identity architecture decision and Termux:API Android Keystore integration design.
+- [x] Durable device-side SQLite replay ledger primitive (not yet wired to the network agent).
+- [x] Termux:API Android Keystore device identity adapter, P-256 signing, hardware-backing check, and local-only CLI (actual phone validation pending).
+- [x] OAuth JWT resource-server verifier and scope checks using an external authorization provider.
+- [x] Durable server-side client scopes bound to explicit device IDs; owner revocation.
+- [ ] External IdP authorization-code PKCE/CIMD configuration and OpenAI mTLS identity verification.
+- [ ] Owner-friendly QR/pairing UI and key rotation.
+- [x] Device-initiated outbound HTTPS polling agent, signed device proofs, and durable relay queue (real Android validation pending).
+- [x] Durable device replay ledger, relay-side nonce uniqueness, request queue bounds and per-minute rate limits (multi-node HA and response outbox remain open).
+- [ ] Remote exposure security review; no public device listener by default.
 
 ## Phase 6 — ChatGPT app integration
 
-- [ ] ChatGPT Apps SDK/MCP adapter and authentication.
-- [ ] Private ChatGPT web testing where eligible access exists.
-- [ ] Tool discovery, approval UX, long-running jobs, artifact return.
-- [ ] Verify current submission checklist and app surface support.
+- [x] Streamable HTTP MCP gateway with OAuth JWT validation and per-client/per-device tool grants.
+- [ ] External OAuth provider setup, ChatGPT CIMD/PKCE acceptance, and OpenAI mTLS identity verification.
+- [ ] Secure relay/tunnel integration.
+- [ ] Tool discovery, approvals, long-running jobs and artifact handoff.
+- [ ] Eligible private ChatGPT web testing.
+- [ ] Verify current Apps SDK submission and surface requirements.
 
-## Phase 7 — Release and Plugin Directory submission
+## Phase 7 — Release and Plugin Directory
 
-- [ ] Complete production readiness and security review.
-- [ ] Privacy policy, terms, support and incident response.
+- [ ] Complete production security and privacy review.
+- [x] Initial privacy policy, terms and security disclosure drafts written (legal review, operator identity, support contact, publication and incident response still open).
 - [ ] Submit app/plugin for OpenAI review.
 - [ ] Address review feedback and obtain approval.
 - [ ] Publish and verify directory listing.
 
-## Phase 8 — Owner account install and end-to-end tests
+## Phase 8 — Owner account acceptance
 
-- [ ] Install published listing from Plugins Directory.
-- [ ] Test read-only tools first.
-- [ ] Test scoped execution, approvals, jobs and artifact handoff.
+- [ ] Install the published listing from the Plugins Directory.
+- [ ] Pair the Native Termux device.
+- [ ] Test status and read-only tools first.
+- [ ] Test owner-enabled terminal, approvals, jobs and artifact return.
 - [ ] Test ChatGPT web and Android Go independently.
-- [ ] Record surface/plan availability and actual results.
-- [ ] If Android Go is unsupported, retain web path and document the platform blocker without weakening security.
+- [ ] Record actual plan/surface availability and results.
 
 ## Phase 9 — Universal clients and maintenance
 
-- [ ] Other MCP client adapters and interoperability.
-- [ ] Optional API-agent example clearly separated from ChatGPT app.
+- [ ] Other MCP client adapters.
+- [ ] Optional API-agent example clearly separated from ChatGPT app integration.
 - [ ] Verifiable releases, recovery and support process.
-- [ ] Revalidate OpenAI platform behavior and security requirements on every major release.
+- [ ] Revalidate platform behavior and security requirements on major releases.

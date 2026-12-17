@@ -1,0 +1,232 @@
+"""Read-only adapter for the documented Ternux v3 manager contract."""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+from typing import Any
+
+from .models import Capability, CapabilityStatus, Environment, ProbeResult
+from .runner import ReadOnlyCommandRunner
+
+
+JSON_PROBES = (
+    ("status", ("manager", "status"), "1.0.0"),
+    ("guests", ("manager", "guests"), "1.0.0"),
+    ("displays", ("manager", "displays"), "1.3.0"),
+)
+CAPABILITIES_ARGV = ("tx", "manager", "capabilities")
+BOOT_STATUS_ARGV = ("tx", "manager", "boot", "status")
+VERSION_ARGV = ("tx", "--version")
+
+
+def _parse_json_payload(stdout: str) -> tuple[dict[str, Any] | None, str | None]:
+    try:
+        value = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
+        return None, "invalid_json"
+    if not isinstance(value, dict):
+        return None, "json_root_not_object"
+    schema_version = value.get("schema_version")
+    if isinstance(schema_version, bool) or not isinstance(schema_version, (str, int)):
+        return None, "schema_version_missing"
+    return value, None
+
+
+def _validate_payload(name: str, payload: dict[str, Any], expected: str) -> str | None:
+    version = str(payload["schema_version"])
+    if version != expected:
+        return "unsupported_schema_version"
+    if payload.get("command") != f"manager.{name}":
+        return "command_identity_mismatch"
+    if not isinstance(payload.get("status"), str):
+        return "status_missing"
+    if name == "status":
+        if not isinstance(payload.get("guest_manager_available"), bool):
+            return "guest_manager_availability_missing"
+        if not isinstance(payload.get("installed_guest_count"), int):
+            return "installed_guest_count_missing"
+        if not isinstance(payload.get("running_desktops"), list):
+            return "running_desktops_missing"
+    elif name == "guests":
+        guests = payload.get("guests")
+        if not isinstance(guests, list) or not isinstance(payload.get("count"), int):
+            return "guest_inventory_missing"
+        for guest in guests:
+            if not isinstance(guest, dict) or not isinstance(guest.get("name"), str):
+                return "guest_entry_invalid"
+            if not isinstance(guest.get("state"), str):
+                return "guest_state_missing"
+    elif name == "displays":
+        guests = payload.get("guests")
+        if not isinstance(guests, list) or not isinstance(payload.get("count"), int):
+            return "display_inventory_missing"
+        for guest in guests:
+            if not isinstance(guest, dict) or not isinstance(guest.get("name"), str):
+                return "display_entry_invalid"
+            for field in ("current_display", "target_display", "running",
+                          "target_conflict", "migration_required"):
+                if field not in guest:
+                    return f"display_field_missing_{field}"
+    return None
+
+
+class TernuxAdapter:
+    """Queries only documented read-only Ternux v3 manager interfaces."""
+
+    def __init__(self, runner: ReadOnlyCommandRunner | None = None):
+        self.runner = runner or ReadOnlyCommandRunner()
+
+    def inspect(self) -> tuple[Environment, list[Capability], list[ProbeResult], list[str]]:
+        tx_path = shutil.which("tx")
+        if not tx_path:
+            return (
+                Environment("ternux", "ternux", "not_detected"),
+                [Capability("ternux.integration", "native", CapabilityStatus.UNAVAILABLE,
+                            "The documented tx executable was not found on PATH.")],
+                [], [],
+            )
+
+        probes: list[ProbeResult] = []
+        warnings: list[str] = []
+        version_result = self.runner.run(VERSION_ARGV)
+        probes.append(ProbeResult(VERSION_ARGV, version_result.status, version_result.returncode,
+                                  version_result.stdout, version_result.stderr, version_result.error))
+        version_text = version_result.stdout.strip()[:256] if version_result.status == "ok" else None
+        version_match = re.search(r"v?(\d+)\.(\d+)\.(\d+)", version_text or "")
+        version = ".".join(version_match.groups()) if version_match else None
+
+        capabilities: list[Capability] = [
+            Capability("ternux.cli", "native",
+                       CapabilityStatus.AVAILABLE if version else CapabilityStatus.DEGRADED,
+                       "Read-only tx --version probe.",
+                       {"version": version, "version_text": version_text}),
+        ]
+        environment_details: dict[str, Any] = {
+            "executable": tx_path, "version": version, "schemas": {}, "snapshots": {}
+        }
+
+        for name, suffix, expected_schema in JSON_PROBES:
+            argv = ("tx", *suffix, "--json")
+            result = self.runner.run(argv)
+            probes.append(ProbeResult(argv, result.status, result.returncode,
+                                      result.stdout, result.stderr, result.error))
+            if result.status != "ok":
+                warnings.append(f"ternux_{name}_probe_{result.status}")
+                state = "not_reported_or_inactive" if name == "displays" else "not_reported"
+                capabilities.append(Capability(
+                    f"ternux.{name}", "native", CapabilityStatus.UNVERIFIED,
+                    f"Read-only {name} snapshot did not succeed; no absence is inferred.",
+                    {"state": state, "error": result.error, "returncode": result.returncode,
+                     "health_verified": False, "lifecycle_mutated": False},
+                ))
+                continue
+
+            payload, parse_error = _parse_json_payload(result.stdout)
+            validation_error = parse_error or _validate_payload(name, payload, expected_schema)
+            if validation_error:
+                warnings.append(f"ternux_{name}_{validation_error}")
+                capabilities.append(Capability(
+                    f"ternux.{name}", "native", CapabilityStatus.UNVERIFIED,
+                    "Snapshot was returned but did not satisfy the supported public schema contract.",
+                    {"validation_error": validation_error,
+                     "reported_schema_version": str(payload.get("schema_version")) if payload else None,
+                     "expected_schema_version": expected_schema,
+                     "lifecycle_mutated": False},
+                ))
+                continue
+
+            environment_details["schemas"][name] = expected_schema
+            # Preserve the read-only public snapshot for higher-level capability
+            # interpretation and contract tests; never infer lifecycle actions.
+            environment_details["snapshots"][name] = payload
+            if name == "status":
+                details = {
+                    "schema_version": expected_schema,
+                    "management_mode": payload.get("management_mode"),
+                    "guest_manager_available": payload["guest_manager_available"],
+                    "installed_guest_count": payload["installed_guest_count"],
+                    "running_desktops": payload["running_desktops"],
+                    "lifecycle_mutated": False,
+                }
+                evidence = "Validated Ternux manager.status JSON schema 1.0.0."
+            elif name == "guests":
+                details = {
+                    "schema_version": expected_schema,
+                    "count": payload["count"],
+                    "guests": payload["guests"],
+                    "lifecycle_mutated": False,
+                }
+                evidence = "Validated Ternux manager.guests JSON schema 1.0.0."
+            else:
+                details = {
+                    "schema_version": expected_schema,
+                    "native_display": payload.get("native_display"),
+                    "native_server_running": payload.get("native_server_running"),
+                    "native_socket_present": payload.get("native_socket_present"),
+                    "count": payload["count"],
+                    "guests": payload["guests"],
+                    "migration_preview_status": (payload.get("migration_preview") or {}).get("status"),
+                    "migration_ready_to_execute": (payload.get("migration_preview") or {}).get("ready_to_execute"),
+                    "health_verified": False,
+                    "lifecycle_mutated": False,
+                }
+                evidence = "Validated Ternux manager.displays JSON schema 1.3.0; snapshot is not a GUI health test."
+            capabilities.append(Capability(
+                f"ternux.{name}", "native", CapabilityStatus.AVAILABLE,
+                evidence, details,
+            ))
+
+        # The installed v3 help documents this as a human-readable operation
+        # registry, not a JSON endpoint. Do not append an undocumented --json.
+        result = self.runner.run(CAPABILITIES_ARGV)
+        probes.append(ProbeResult(CAPABILITIES_ARGV, result.status, result.returncode,
+                                  result.stdout, result.stderr, result.error))
+        if result.status == "ok":
+            operation_names = sorted(set(re.findall(
+                r"(?m)^\s*(manager\.[a-z][a-z0-9_.-]*)\s*(?:│|$)",
+                result.stdout,
+            )))
+            capabilities.append(Capability(
+                "ternux.manager_operations", "native",
+                CapabilityStatus.AVAILABLE if operation_names else CapabilityStatus.UNVERIFIED,
+                "Read-only human-readable operation registry from tx manager capabilities.",
+                {"operations": operation_names, "lifecycle_mutated": False},
+            ))
+        else:
+            warnings.append(f"ternux_capabilities_probe_{result.status}")
+            capabilities.append(Capability(
+                "ternux.manager_operations", "native", CapabilityStatus.UNVERIFIED,
+                "Read-only manager operation registry could not be read.",
+                {"error": result.error, "returncode": result.returncode},
+            ))
+
+        # Read-only status for the Ternux manager service only; this does not
+        # establish Android companion-app installation or other boot scripts.
+        boot_result = self.runner.run(BOOT_STATUS_ARGV)
+        probes.append(ProbeResult(BOOT_STATUS_ARGV, boot_result.status, boot_result.returncode,
+                                  boot_result.stdout, boot_result.stderr, boot_result.error))
+        boot_match = (re.search(r"\bautostart\s+is\s+(enabled|disabled)\b",
+                                boot_result.stdout, re.IGNORECASE)
+                      if boot_result.status == "ok" else None)
+        if boot_match:
+            autostart_state = boot_match.group(1).lower()
+            capabilities.append(Capability(
+                "ternux.manager_autostart", "native", CapabilityStatus.AVAILABLE,
+                "Read-only tx manager boot status result; scoped to Ternux manager service autostart.",
+                {"state": autostart_state, "enabled": autostart_state == "enabled",
+                 "scope": "ternux_manager_service", "lifecycle_mutated": False},
+            ))
+        else:
+            reason = boot_result.status if boot_result.status != "ok" else "unrecognized_output"
+            warnings.append(f"ternux_boot_status_probe_{reason}")
+            capabilities.append(Capability(
+                "ternux.manager_autostart", "native", CapabilityStatus.UNVERIFIED,
+                "Ternux manager autostart state could not be established; no state is inferred.",
+                {"state": "unknown", "scope": "ternux_manager_service",
+                 "error": boot_result.error, "returncode": boot_result.returncode,
+                 "lifecycle_mutated": False},
+            ))
+
+        env_status = "detected" if version else "degraded"
+        return Environment("ternux", "ternux", env_status, environment_details), capabilities, probes, warnings
