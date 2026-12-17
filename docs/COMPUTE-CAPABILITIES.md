@@ -36,6 +36,12 @@ The project owner has previously validated an Android device with Snapdragon 8s 
 
 Native Termux Vulkan tests have previously shown a software renderer (llvmpipe), while the Debian guest path showed Adreno 825 through Zink/Turnip. Do not collapse these into a generic "GPU supported" claim. Native and guest capabilities must be detected separately at runtime.
 
+## Tracked long-running jobs
+
+When the device-local Native Full Access grant is active, Bridge may expose tracked Native jobs. A job has a durable owner-scoped record, bounded stdout/stderr logs, a wall-clock timeout, process-group cancellation, and status/result retrieval. The first implementation executes only in Native Termux; guest jobs are not routed or started implicitly.
+
+The SQLite record survives Bridge restarts, but process ownership is currently in-memory. A process restart does not resume or reattach to a command; recovery/reconciliation of stale running records remains unfinished. Progress is not fabricated: until a workload reports measurable progress, the job exposes state and logs only. Jobs inherit the same powerful Termux user permissions as the locally enabled terminal, so tool registration remains behind the device-local Full Access grant and working-directory policy checks.
+
 ## Android background execution and Wake Lock
 
 Background execution is best-effort and device-dependent. Native discovery may report the presence of `termux-wake-lock` and `termux-wake-unlock`, but executable presence does not prove that a Wake Lock is currently held. Discovery must never acquire or release a lock.
