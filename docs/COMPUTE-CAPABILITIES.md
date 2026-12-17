@@ -4,7 +4,7 @@
 
 ## Dependency plan preview
 
-The initial planner recognizes only a Native Termux `pkg` binary whose resolved path matches the active Termux `PREFIX`. It does not run package-manager commands. Repository/source identity, candidate versions, transitive dependencies, and storage estimates remain unresolved; therefore every current plan is explicitly blocked and cannot be approved or executed. Guest planning is unavailable until the public Ternux execution contract is implemented and contract-tested.
+The initial planner recognizes only a Native Termux `pkg` binary whose resolved path matches the active Termux `PREFIX`. When the Native Termux environment is confirmed, a read-only APT resolver inspects `apt-config dump`, `apt-cache policy`, and `apt-get -s --no-install-recommends install`. It observes candidate versions and repository origins, the simulated dependency solution, archive/download and additional disk size estimates, cached Release metadata age, and available storage. It does not refresh indexes, download archives, or install packages. APT cache contents do not independently expose signed-index provenance to Bridge, so every result still carries `cryptographic_repository_provenance_not_attested`, `approval_eligible=false`, and cannot be approved or executed. Guest planning is unavailable until the public Ternux execution contract is implemented and contract-tested.
 
 ## Capability principle
 
