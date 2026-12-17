@@ -63,6 +63,7 @@
 ## Phase 4 — Ternux, dependencies and workload orchestration
 
 - [x] Add read-only Native Termux `pkg` detection and deterministic dependency-plan preview; unknown source/version/dependency/storage metadata blocks approval and execution.
+- [x] Reconcile relay interrupted-response schema, legacy SQLite migration, replay-claim retention, and bounded recovery logging.
 
 
 - [ ] Stable public Ternux adapter contract and compatibility negotiation.
