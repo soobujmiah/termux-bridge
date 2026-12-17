@@ -97,7 +97,7 @@ class NativeJobExecutor:
         def capture(pipe, stream: str) -> None:
             try:
                 while True:
-                    chunk = pipe.read(4096)
+                    chunk = os.read(pipe.fileno(), 4096)
                     if not chunk:
                         break
                     self.store.append_log(job_id, owner_id=self.owner_id, stream=stream,
