@@ -34,7 +34,7 @@ def _snapshot(name, schema="1.0.0", **extra):
     return json.dumps(payload)
 
 
-def _results(*, display_status="ok", display_stdout=None, schema="1.0.0"):
+def _results(*, display_status="ok", display_stdout=None, boot_status="ok", boot_stdout="[INFO]  Manager service autostart is disabled.", schema="1.0.0"):
     return [
         CommandResult(("tx", "--version"), "ok", 0, "ternux v3.1.0"),
         CommandResult(("tx", "manager", "status", "--json"), "ok", 0, _snapshot("status")),
@@ -43,6 +43,8 @@ def _results(*, display_status="ok", display_stdout=None, schema="1.0.0"):
                       display_stdout if display_stdout is not None else _snapshot("displays", "1.3.0")),
         CommandResult(("tx", "manager", "capabilities"), "ok", 0,
                       "manager.adb  │ Read-only ADB diagnostic\nmanager.boot │ Termux:Boot status\nmanager.start │ Start service"),
+        CommandResult(("tx", "manager", "boot", "status"), boot_status,
+                      0 if boot_status == "ok" else 1, boot_stdout),
     ]
 
 
@@ -71,15 +73,20 @@ class TernuxTests(unittest.TestCase):
         self.assertEqual(env.details["schemas"], {
             "status": "1.0.0", "guests": "1.0.0", "displays": "1.3.0"
         })
-        self.assertEqual(len(probes), 5)
-        self.assertEqual(len(runner.calls), 5)
-        self.assertEqual(runner.calls[-1], ("tx", "manager", "capabilities"))
+        self.assertEqual(len(probes), 6)
+        self.assertEqual(len(runner.calls), 6)
+        self.assertEqual(runner.calls[-2], ("tx", "manager", "capabilities"))
+        self.assertEqual(runner.calls[-1], ("tx", "manager", "boot", "status"))
         self.assertEqual(warnings, [])
         self.assertTrue(all(cap.status.value == "available" for cap in caps))
         self.assertEqual(env.details["snapshots"]["guests"]["guests"][0]["name"], "debian")
         display = next(cap for cap in caps if cap.capability_id == "ternux.displays")
         self.assertFalse(display.details["health_verified"])
         self.assertFalse(display.details["lifecycle_mutated"])
+        autostart = next(cap for cap in caps if cap.capability_id == "ternux.manager_autostart")
+        self.assertEqual(autostart.details["state"], "disabled")
+        self.assertEqual(autostart.details["scope"], "ternux_manager_service")
+        self.assertFalse(autostart.details["lifecycle_mutated"])
 
     @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
     def test_unknown_schema_is_unverified_not_available(self, _which):
@@ -109,6 +116,35 @@ class TernuxTests(unittest.TestCase):
         self.assertEqual(display.details["state"], "not_reported_or_inactive")
         self.assertFalse(display.details["health_verified"])
         self.assertIn("ternux_displays_probe_failed", warnings)
+
+    @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
+    def test_manager_autostart_enabled_is_reported_without_mutation(self, _which):
+        results = _results(boot_stdout="[INFO] Manager service autostart is enabled.")
+        _env, caps, _probes, warnings = TernuxAdapter(FakeRunner(results)).inspect()
+        autostart = next(cap for cap in caps if cap.capability_id == "ternux.manager_autostart")
+        self.assertEqual(autostart.status.value, "available")
+        self.assertTrue(autostart.details["enabled"])
+        self.assertEqual(autostart.details["state"], "enabled")
+        self.assertFalse(autostart.details["lifecycle_mutated"])
+        self.assertEqual(warnings, [])
+
+    @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
+    def test_unrecognized_manager_autostart_output_remains_unknown(self, _which):
+        results = _results(boot_stdout="Manager service state: unknown")
+        _env, caps, _probes, warnings = TernuxAdapter(FakeRunner(results)).inspect()
+        autostart = next(cap for cap in caps if cap.capability_id == "ternux.manager_autostart")
+        self.assertEqual(autostart.status.value, "unverified")
+        self.assertEqual(autostart.details["state"], "unknown")
+        self.assertIn("ternux_boot_status_probe_unrecognized_output", warnings)
+
+    @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
+    def test_failed_manager_autostart_probe_remains_unknown(self, _which):
+        results = _results(boot_status="failed", boot_stdout="")
+        _env, caps, _probes, warnings = TernuxAdapter(FakeRunner(results)).inspect()
+        autostart = next(cap for cap in caps if cap.capability_id == "ternux.manager_autostart")
+        self.assertEqual(autostart.status.value, "unverified")
+        self.assertEqual(autostart.details["state"], "unknown")
+        self.assertIn("ternux_boot_status_probe_failed", warnings)
 
 
 if __name__ == "__main__":
