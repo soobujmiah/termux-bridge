@@ -25,6 +25,14 @@
 
 The Core package deliberately keeps the MCP SDK optional. On Android/Termux, the SDK's dependency chain includes `pydantic-core`, a Rust/PyO3 native extension. PyPI's source distribution may trigger a local Rust build, and ordinary Linux wheels are not compatible with Android's Bionic libc.
 
+The MCP dependency tree also includes `rpds-py` through `jsonschema`. The first TUR-based install attempt confirmed that `pydantic-core` has a compatible Android wheel, but pip then tried to build `rpds-py` from source. Flet maintains a separate Android/iOS binary package index and currently publishes `rpds-py==2026.9.1` for CPython 3.14 / Android API 24 / arm64-v8a. Install that one native dependency from Flet's index first, requiring a wheel so pip cannot fall back to a source build:
+
+```sh
+python -m pip install --index-url https://pypi.flet.dev --only-binary=rpds-py 'rpds-py==2026.9.1'
+```
+
+Flet's index is a third-party binary-wheel source, not the official Termux repository. This command is limited to `rpds-py`; it does not change pip configuration or install a Rust toolchain. The wheel's Android ABI must match the device's CPython 3.14 / arm64-v8a environment.
+
 For Native Termux, use the Termux User Repository (TUR) PyPI index for Android-compatible wheels while installing the project's pinned optional extra:
 
 ```sh
