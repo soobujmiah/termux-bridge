@@ -1,8 +1,8 @@
 # Roadmap
 
 **Product direction:** ChatGPT-first, provider-neutral execution core.
-**Current integration baseline:** `main` — all six implementation/documentation PRs (#1–#6) are merged.
-**Current state:** Native Termux Core, bounded terminal/PTY and tracked jobs, device-initiated relay, OAuth-protected MCP gateway, owner-scoped grants, read-only Ternux v3 discovery, and blocked Native APT dependency preview are present. Main CI run #544 passed the Python 3.11–3.14 matrix and MCP SDK integration. Real Android, Ternux guest execution, production OAuth/mTLS, and ChatGPT-to-device acceptance remain pending.
+**Current integration baseline:** `main` — implementation/documentation PRs #1–#6 and hardening/integration PRs #8–#9 are merged.
+**Current state:** Native Termux Core, bounded terminal/PTY and tracked jobs, device-initiated relay, OAuth-protected MCP gateway, owner-scoped grants, read-only Ternux v3 discovery, and blocked Native APT dependency preview are present. Main CI run #549 passed the Python 3.11–3.14 matrix and MCP SDK integration. Real Android, Ternux guest execution, production OAuth/mTLS, and ChatGPT-to-device acceptance remain pending.
 
 ## Phase 0 — Product and integration feasibility
 
