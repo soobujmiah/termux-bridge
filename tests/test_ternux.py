@@ -60,6 +60,21 @@ class TernuxTests(unittest.TestCase):
         self.assertIn("ternux_capabilities_json_root_not_object", warnings)
         self.assertEqual(caps[1].status.value, "unverified")
 
+    @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
+    def test_failed_display_probe_is_unverified_not_unavailable(self, _which):
+        results = [
+            CommandResult(("tx", "--version"), "ok", 0, "Ternux 3.x"),
+            CommandResult(("tx", "manager", "capabilities", "--json"), "ok", 0, '{"schema_version":"1"}'),
+            CommandResult(("tx", "manager", "guests", "--json"), "ok", 0, '{"schema_version":"1"}'),
+            CommandResult(("tx", "manager", "displays", "--json"), "failed", 1, "", "display inactive"),
+        ]
+        _env, caps, _probes, warnings = TernuxAdapter(FakeRunner(results)).inspect()
+        display = next(cap for cap in caps if cap.capability_id == "ternux.displays")
+        self.assertEqual(display.status.value, "unverified")
+        self.assertEqual(display.details["state"], "not_reported_or_inactive")
+        self.assertFalse(display.details["health_verified"])
+        self.assertIn("ternux_displays_probe_failed", warnings)
+
 
 if __name__ == "__main__":
     unittest.main()
