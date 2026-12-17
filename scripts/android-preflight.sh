@@ -21,8 +21,7 @@ for cmd in python python3 pkg termux-keystore termux-bridge; do
   else
     printf 'command %-18s MISSING\n' "$cmd"
     case "$cmd" in
-      python|python3|pkg|termux-bridge) failures=$((failures + 1)) ;;
-      termux-keystore) ;;
+      python|python3|pkg|termux-bridge|termux-keystore) failures=$((failures + 1)) ;;
     esac
   fi
 done
