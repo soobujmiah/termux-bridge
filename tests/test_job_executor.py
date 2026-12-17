@@ -15,7 +15,7 @@ class NativeJobExecutorTests(unittest.TestCase):
         self.store = JobStore(self.root / "jobs.sqlite3", max_log_bytes_per_job=4096)
         self.terminal = NativeTerminalExecutor(enabled=True, shell_path="/bin/sh",
                                                default_cwd=str(self.root))
-        self.executor = NativeJobExecutor(self.store, self.terminal, max_timeout_seconds=5)
+        self.executor = NativeJobExecutor(self.store, self.terminal, max_timeout_seconds=3600)
 
     def tearDown(self):
         self.executor.close()
@@ -69,7 +69,7 @@ class NativeJobExecutorTests(unittest.TestCase):
 
     def test_rejects_invalid_timeout(self):
         with self.assertRaises(ValueError):
-            self.executor.submit("true", timeout_seconds=10)
+            self.executor.submit("true", timeout_seconds=3601)
 
 
 if __name__ == "__main__":
