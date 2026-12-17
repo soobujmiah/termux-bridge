@@ -2,6 +2,10 @@
 
 **Status:** Local stdio adapter and initial Native tracked-job tools implemented behind the device-local Full Access grant. Hosted ChatGPT adapter, production remote endpoint, dependency planning/install, and restart recovery remain incomplete.
 
+### Dependency plan preview
+
+`bridge.dependency.plan` accepts an explicit Native Termux target and a bounded list of package identifiers. It performs read-only detection of the Native Termux `pkg` executable and returns a deterministic plan digest. It never invokes `pkg`, refreshes repositories, downloads metadata, or installs packages. Until trusted repository metadata, candidate versions, transitive dependencies, and storage estimates are available, the plan is `preview_only_blocked` with `approval_eligible=false`. Guest targets are rejected until a documented Ternux execution adapter exists.
+
 ## Design rule
 
 MCP is the primary interoperability boundary, not the whole product. The device Core owns capabilities, policy, approvals, jobs, dependency plans, and audit. Provider adapters expose those capabilities in the form supported by each AI surface. ChatGPT is the primary product target; other MCP clients are secondary interoperability targets.
