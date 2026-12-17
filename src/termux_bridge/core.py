@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
+import os
 from typing import Any
 
 from .discovery import discover
 from .dependency_planner import build_dependency_plan, detect_native_package_manager
+from .native_apt_metadata import resolve_native_apt_metadata
 from .job_executor import NativeJobExecutor
 from .jobs import JobNotFound
 from .native_terminal import NativeTerminalExecutor
@@ -215,7 +219,36 @@ class BridgeCore:
                 plan = build_dependency_plan(
                     args["packages"], environment=args["environment"], evidence=evidence
                 )
-                return {"ok": True, "data": plan.to_dict(), "executed": False}
+                data = plan.to_dict()
+                prefix = os.environ.get("PREFIX", "")
+                if prefix and os.environ.get("TERMUX_VERSION"):
+                    try:
+                        metadata = resolve_native_apt_metadata(args["packages"], prefix=prefix)
+                        data["metadata_resolution"] = metadata.to_dict()
+                    except (RuntimeError, OSError, ValueError) as exc:
+                        data["metadata_resolution"] = {
+                            "metadata_status": "unavailable",
+                            "source_status": "unverified",
+                            "version_status": "unresolved",
+                            "dependency_status": "unresolved",
+                            "approval_eligible": False,
+                            "blockers": ["metadata_resolver_unavailable"],
+                            "detail": str(exc)[:256],
+                        }
+                else:
+                    data["metadata_resolution"] = {
+                        "metadata_status": "not_run",
+                        "source_status": "unverified",
+                        "approval_eligible": False,
+                        "blockers": ["native_termux_environment_not_confirmed"],
+                    }
+                digest_payload = dict(data)
+                digest_payload.pop("plan_digest", None)
+                canonical = json.dumps(
+                    digest_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                )
+                data["plan_digest"] = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+                return {"ok": True, "data": data, "executed": False}
             except (TypeError, ValueError) as exc:
                 raise CoreError("dependency_plan_unavailable", str(exc)) from exc
 
