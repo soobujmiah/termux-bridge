@@ -1,49 +1,45 @@
 # Installation and Deployment Model
 
-**Status:** Device-local CLI controls and local MCP stdio are implemented on the feature branch. Owner-reported Native Termux validation: MCP SDK installed and 169 base tests passed. Ternux-first modular installation is an owner-approved product direction; installer implementation and end-to-end acceptance remain pending.
+**Status:** Device-local CLI controls and local MCP stdio are implemented on the feature branch. Owner-reported Native Termux validation: MCP SDK installed and 169 base tests passed. Ternux-first installation and end-to-end acceptance remain pending.
 
 ## Installation principle
 
-**Mandatory Ternux Foundation · Optional Bridge Capabilities · On-demand Expansion.**
+**Mandatory Ternux Computing Base · Optional Extensions · On-demand Expansion.**
 
-Ternux is the mandatory environment-management foundation. Bridge does not require Ternux to provide a separate lightweight Native-only shell, a reduced installation profile, or a new base-shell project. Use Ternux's existing supported installation model and documented management CLI; do not redesign or shrink Ternux's current Debian/desktop installation to satisfy Bridge.
+The current full supported Ternux installation is mandatory for ChatGPT-driven local computing through Bridge. Its existing Debian/desktop and professional/educational toolset is intentional baseline capacity. Do not create a minimal Native-only shell, management-CLI-only profile, or reduced Ternux installation for Bridge.
 
-Bridge Core is installed on Native Termux and integrates with the existing Ternux installation. Capabilities beyond the supported Ternux foundation are exposed as independently selectable options wherever Ternux supports them.
+Ternux remains independently maintainable. Bridge must adapt to compatible Ternux evolution through documented public interfaces, capability discovery and isolated versioned adapters—not internal paths or duplicated Ternux code.
 
 See the Ternux-first Modular Installation Profile and Ternux Integration Contract.
 
 ## Device target
 
-- Native Termux: mandatory host/control plane; standard operation requires no root.
-- Existing supported Ternux installation and management CLI: mandatory foundation; do not create a parallel minimal shell.
+- Native Termux: mandatory Android host/control plane; standard operation requires no root.
+- Current supported Ternux base installation and management CLI: mandatory local-computing foundation.
 - Bridge Core: mandatory.
-- Native CLI/development tools: user-selected.
-- Native GUI and Ternux desktop/display features: use the existing Ternux-supported model; expose additional components as optional only where independently supported.
-- PRoot guest CLI and additional guest distributions: optional where supported by Ternux.
-- Additional guest desktop/X11/audio components: optional where supported.
-- GPU/compute workloads: optional and evidence-gated.
+- Ternux's existing professional/educational toolset: part of the base, not an optional Bridge package group.
+- Additional guests, environments and workload-specific tools: optional where supported.
+- GPU/compute: optional and evidence-gated.
 - NPU/HTP/QNN: future optional extensions; experimental until qualified.
 - Root: optional advanced integration only when documented by Ternux and explicitly approved.
 
 ## Bootstrap sequence
 
-1. Run read-only Native Termux preflight (Android API/ABI, Termux source/version, runtime and disk availability).
-2. Detect Ternux (tx/ternux) and inspect version, health and documented capabilities.
+1. Run read-only Native Termux preflight (Android API/ABI, Termux source/version, runtime and available disk space).
+2. Detect Ternux and inspect version, health and documented public capabilities.
 3. Reuse a healthy existing Ternux installation without reinstalling or overwriting it.
-4. If Ternux is absent, present Ternux's official supported installation route, actual installation profile and known footprint; ask permission before installing.
-5. Do not invent, build or require a separate minimal Native-only Ternux shell/profile.
-6. Require the Ternux management CLI to pass documented version/help/health checks.
+4. If Ternux is absent, present the official current installation route, actual profile, expected footprint and required free space; ask permission.
+5. Install the current supported Ternux base as documented. Do not request a smaller Bridge-specific profile.
+6. Verify Ternux through its documented public health/management interfaces.
 7. Install Bridge Core from a verifiable release.
-8. Offer independently supported optional capability groups with dependencies, target environment, expected changes and size estimates where known.
+8. Offer independently supported additional capabilities with dependencies, target environment, expected changes and size estimates where known.
 9. Run self-tests and local MCP protocol checks.
 10. Keep Safe mode by default. Full Native Terminal access remains a separate local owner grant.
 11. Configure pairing, OAuth and remote connectivity only after security and provider feasibility gates pass.
 
-## Ternux installation boundary
+## Ternux compatibility
 
-Bridge accepts Ternux's existing supported installation architecture, including its current Debian/desktop footprint where that is the official installation path. The previously considered separate lightweight management-CLI-only/no-guest/no-GUI profile is explicitly out of scope. Do not create a new Ternux base-shell project, shrink the existing Ternux installation, or duplicate its installer and lifecycle logic inside Bridge.
-
-Bridge must disclose the actual current installer profile and known footprint before a fresh Ternux installation and obtain consent. This is ordinary installation transparency, not a blocker requiring Ternux to add a minimal profile.
+Use a version-independent Bridge core and a Ternux adapter boundary. Discover supported capabilities at runtime; select a tested adapter based on public interface/schema compatibility. Compatible additive Ternux changes should not require Bridge changes. Unknown breaking interfaces must fail safely rather than guessing commands. See `docs/TERNux-INTEGRATION.md`.
 
 ## Optional MCP SDK dependency on Native Termux
 
