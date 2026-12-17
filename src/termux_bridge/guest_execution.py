@@ -16,7 +16,7 @@ from typing import Protocol, Sequence
 from .runner import ReadOnlyCommandRunner, _BoundedPipeReader, _kill_process_group
 
 _FEATURE = "feature.guest_execution.no_shared_storage"
-_GUEST_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\Z")
+_GUEST_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _MAX_ARGV_ITEMS = 128
 _MAX_ARG_LENGTH = 4096
 _MAX_OUTPUT_BYTES = 256 * 1024
@@ -70,7 +70,7 @@ class GuestCommandRunner:
 
     def run(self, argv: Sequence[str], *, timeout_seconds: float) -> GuestCommandResult:
         args = tuple(argv)
-        if not args or any(not isinstance(item, str) or not item or "\\x00" in item for item in args):
+        if not args or any(not isinstance(item, str) or not item or chr(0) in item for item in args):
             raise ValueError("guest_argv_invalid")
         try:
             process = subprocess.Popen(
