@@ -1,9 +1,12 @@
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from termux_bridge.core import BridgeCore, CoreError
 from termux_bridge.native_terminal import NativeTerminalExecutor
+from termux_bridge.job_executor import NativeJobExecutor
+from termux_bridge.jobs import JobStore
 from termux_bridge.policy import PermissionMode, PolicyContext
 from termux_bridge.sessions import NativeSessionManager
 
@@ -11,7 +14,7 @@ from termux_bridge.sessions import NativeSessionManager
 class CoreApiTests(unittest.TestCase):
     def test_only_read_only_tools_are_advertised_by_default(self):
         tools = BridgeCore().list_tools()
-        self.assertEqual([item["name"] for item in tools], ["bridge.inspect", "bridge.policy.preview"])
+        self.assertEqual([item["name"] for item in tools], ["bridge.inspect", "bridge.dependency.plan", "bridge.policy.preview"])
         self.assertTrue(all("inputSchema" in item for item in tools))
 
     @patch("termux_bridge.core.discover")
@@ -25,6 +28,36 @@ class CoreApiTests(unittest.TestCase):
         with self.assertRaises(CoreError) as caught:
             BridgeCore().call_tool("bridge.inspect", {"path": "/tmp"})
         self.assertEqual(caught.exception.code, "invalid_arguments")
+
+    def test_dependency_plan_is_read_only_and_blocks_unverified_sources(self):
+        from termux_bridge.dependency_planner import PackageManagerEvidence
+        evidence = PackageManagerEvidence(
+            "termux-pkg", "/data/data/com.termux/files/usr/bin/pkg", "native", "test"
+        )
+        with patch("termux_bridge.core.detect_native_package_manager", return_value=evidence):
+            result = BridgeCore().call_tool("bridge.dependency.plan", {
+                "packages": ["git", "python"], "environment": "native",
+            })
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["executed"])
+        self.assertFalse(result["data"]["approval_eligible"])
+        self.assertEqual(result["data"]["source_status"], "unverified")
+        self.assertEqual(result["data"]["status"], "preview_only_blocked")
+
+    def test_dependency_plan_does_not_assume_guest_execution(self):
+        with self.assertRaises(CoreError) as caught:
+            BridgeCore().call_tool("bridge.dependency.plan", {
+                "packages": ["git"], "environment": "debian",
+            })
+        self.assertEqual(caught.exception.code, "invalid_arguments")
+
+    def test_dependency_plan_fails_closed_without_native_package_manager(self):
+        with patch("termux_bridge.core.detect_native_package_manager", return_value=None):
+            with self.assertRaises(CoreError) as caught:
+                BridgeCore().call_tool("bridge.dependency.plan", {
+                    "packages": ["git"], "environment": "native",
+                })
+        self.assertEqual(caught.exception.code, "dependency_plan_unavailable")
 
     def test_policy_preview_is_not_execution(self):
         result = BridgeCore().call_tool(
@@ -177,6 +210,32 @@ class CoreApiTests(unittest.TestCase):
                 {"command": "sleep 1", "timeout_seconds": 121},
             )
         self.assertEqual(caught.exception.code, "invalid_arguments")
+
+    def test_tracked_jobs_are_gated_and_workspace_policy_is_enforced(self):
+        with tempfile.TemporaryDirectory() as directory:
+            context = PolicyContext(
+                mode=PermissionMode.FULL_ACCESS,
+                allowed_environments=("native",),
+                native_full_access_enabled=True,
+            )
+            terminal = NativeTerminalExecutor(enabled=True, default_cwd=directory)
+            jobs = NativeJobExecutor(JobStore(Path(directory) / "jobs.sqlite3"), terminal)
+            core = BridgeCore(policy_context=context, terminal_executor=terminal, job_executor=jobs)
+            try:
+                names = {item["name"] for item in core.list_tools()}
+                self.assertIn("bridge.job.submit", names)
+                with self.assertRaises(CoreError) as caught:
+                    core.call_tool("bridge.job.submit", {
+                        "command": "pwd", "cwd": "/sdcard"
+                    })
+                self.assertEqual(caught.exception.code, "working_directory_denied")
+                with self.assertRaises(CoreError) as caught:
+                    core.call_tool("bridge.job.submit", {
+                        "command": "pwd", "environment": "debian"
+                    })
+                self.assertEqual(caught.exception.code, "environment_not_allowed")
+            finally:
+                jobs.close()
 
 
 if __name__ == "__main__":

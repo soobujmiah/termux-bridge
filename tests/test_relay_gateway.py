@@ -1,5 +1,7 @@
 import hashlib
 import json
+import os
+import sqlite3
 from pathlib import Path
 import tempfile
 import unittest
@@ -62,6 +64,70 @@ class RelayStoreTests(unittest.TestCase):
         stored = self.store.get_request(envelope["request_id"])
         self.assertEqual(stored["status"], "completed")
         self.assertEqual(stored["result"]["data"]["status"], "ok")
+
+    def test_interrupted_response_is_persisted(self):
+        envelope = self.store.enqueue(
+            device_id=DEVICE_ID, client_id="client-a",
+            tool="bridge.inspect", arguments={},
+        )
+        self.store.poll(DEVICE_ID, self.proof(purpose="poll"))
+        response = {
+            "protocol": "termux-bridge-response/1",
+            "device_id": DEVICE_ID, "client_id": "client-a",
+            "request_id": envelope["request_id"], "issued_at": 1000,
+            "nonce": "response-interrupted", "status": "interrupted",
+            "result": {"error": "device_process_lost"},
+            "signature": "dmFsaWQ=",
+        }
+        self.assertEqual(
+            self.store.accept_response(DEVICE_ID, response), {"accepted": True}
+        )
+        self.assertEqual(
+            self.store.get_request(envelope["request_id"])["status"], "interrupted"
+        )
+
+    def test_existing_queue_database_is_migrated_without_losing_rows(self):
+        path = Path(self.temp.name) / "legacy.sqlite3"
+        db = sqlite3.connect(path)
+        db.execute("""
+            CREATE TABLE relay_requests(
+                request_id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL,
+                client_id TEXT NOT NULL,
+                scope TEXT NOT NULL,
+                envelope TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN
+                  ('queued','delivered','completed','rejected','expired')),
+                created_at INTEGER NOT NULL,
+                expires_at INTEGER NOT NULL,
+                delivered_at INTEGER,
+                result TEXT
+            )
+        """)
+        db.execute(
+            "INSERT INTO relay_requests VALUES(?,?,?,?,?,?,?,?,?,?)",
+            ("legacy-1", DEVICE_ID, "client-a", "bridge.inspect", "{}", "queued",
+             1000, 1060, None, None),
+        )
+        db.execute("CREATE INDEX relay_queue_idx ON relay_requests(device_id,status,created_at)")
+        db.commit()
+        db.close()
+        os.chmod(path, 0o600)
+
+        migrated = RelayQueue(
+            path, signature_verifier=lambda *args: True, clock=lambda: self.now[0]
+        )
+        try:
+            row = migrated.db.execute(
+                "SELECT status FROM relay_requests WHERE request_id='legacy-1'"
+            ).fetchone()
+            self.assertEqual(row[0], "queued")
+            schema = migrated.db.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='relay_requests'"
+            ).fetchone()[0]
+            self.assertIn("'interrupted'", schema)
+        finally:
+            migrated.close()
 
     def test_poll_nonce_replay_is_rejected(self):
         self.store.enqueue(

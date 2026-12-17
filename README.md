@@ -1,94 +1,210 @@
 # Termux Bridge
 
-**Product direction:** ChatGPT-first, universal architecture (Decision C).
-**Release direction:** Build → verify → submit to Plugins Directory → install and test.
-**Status:** Native Termux non-interactive and persistent PTY terminal foundations are implemented, alongside a local Android Keystore device-identity adapter. GitHub Actions run #288 passed 134 unit tests on Python 3.11–3.13 and three real MCP SDK stdio integration tests. Actual Android/Termux validation and secure remote connectivity remain pending.
+**ChatGPT-first local computing for Android.**  
+**A user-controlled computer, orchestrated through AI.**
 
-Termux Bridge is a personal AI compute gateway for Android. Its primary purpose is to let ChatGPT, through a supported integration surface, plan and request approved work on the owner's Android device: inspect environments, use the owner's locally enabled Native Termux terminal, work across Termux-accessible userland files, build and test software, use verified CPU/GPU workloads, and return logs and artifacts.
+Termux Bridge is an Android-side computing gateway that lets ChatGPT and other compatible AI clients plan, request, monitor, and verify real work on the user's device. The phone performs the computation; the AI client provides reasoning and orchestration; Bridge provides the permission, execution, job-management, and audit boundary.
 
-The phone is the execution computer. The AI client provides reasoning and orchestration. Bridge provides the secure, auditable boundary between them.
+The goal is not merely to expose a terminal. It is to make a capable local computing environment usable through conversation: software development, education, research, automation, document and media workflows, builds, tests, and other workloads supported by the installed tools and hardware.
 
-## Product priorities
+> **The device computes. The AI coordinates. The owner stays in control.**
 
-1. **ChatGPT-first experience:** design tool names, workflows, onboarding, results, and acceptance around ChatGPT tool use.
-2. **Universal core:** provider-neutral capability registry, policy engine, jobs, audit, and environment adapters; MCP is the primary interoperability protocol.
-3. **Android-first execution:** Native Termux is the required host/control plane. Debian PRoot is optional and remains managed by Ternux.
-4. **Safe by default:** no root, no implicit shared-storage/SD access, no public device listener, no silent installs or lifecycle changes.
-5. **Evidence-based capabilities:** CPU, GPU, GUI, filesystem, and build support are advertised only when detected and verified.
+## Why it exists
 
-## Architecture at a glance
+A capable computer is more than a shell. Real work needs runtimes, compilers, libraries, creative applications, project files, storage, graphics paths, and time-consuming installations. A conversational computing gateway must understand those dependencies and manage the complete task lifecycle—not just execute one command and return text.
 
-ChatGPT / other compatible AI clients
-→ provider integration adapter (MCP)
-→ optional authenticated relay / secure tunnel
-→ device-initiated outbound connection
-→ Termux Bridge Core on Native Termux
-→ policy + approval + job engine
-→ Native Termux or Ternux-managed guest / workload adapter.
+Termux Bridge aims to make that workflow coherent:
 
-Ternux remains the owner of guest, desktop, display, GPU configuration, and managed service lifecycle. Bridge integrates with its documented interfaces; it does not replace Ternux.
+1. Understand the requested task and its software/toolchain requirements.
+2. Inspect the available Native Termux and Ternux-managed environments.
+3. Decide where a workload is compatible and appropriate to run.
+4. Explain missing dependencies, target environment, disk use, download size, privilege needs, and side effects.
+5. Ask the owner for approval before installation or other meaningful mutations.
+6. Execute approved work as tracked jobs, including long-running installs and builds.
+7. Monitor progress, preserve logs, detect completion/failure, and verify installed versions and outputs.
+8. Continue the original task only after its prerequisites are verified.
+9. Return useful results, logs, and artifacts to the AI client.
 
-## ChatGPT integration and release plan
+## Product vision
 
-Private custom MCP connections are currently documented as web-only for eligible Business and Enterprise/Edu workspaces; they cannot be connected directly on mobile. Separately, OpenAI's Plugins Directory is visible across ChatGPT plans, but whether a specific app can be installed or invoked depends on plan, workspace, role, region, and surface.
+Make Android + Termux + Ternux a practical personal local-computing platform that can be operated through natural language—without pretending that every desktop workload or hardware feature is supported.
 
-Therefore our intended path is to complete development and security checks, submit the ChatGPT app/plugin for review, and after approval install it from the Plugins Directory and test it on the owner's account. We will test ChatGPT web and Android Go independently. Mobile compatibility is not guaranteed until the published app actually works there.
+The product should serve professional, educational, development, research, and creative workflows within the real limits of the device, Android sandbox, available storage, supported software, and verified acceleration paths.
 
-See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md), [Plugin release plan](docs/PLUGIN-DISTRIBUTION.md), and [remote connectivity plan](docs/REMOTE-CONNECTIVITY-IMPLEMENTATION-PLAN.md).
+## Mission
+
+- Turn conversational intent into safe, observable local computing workflows.
+- Reuse the owner's existing Ternux computing environment as the mandatory foundation.
+- Make missing tools installable through a reusable, permissioned dependency system.
+- Keep the owner in control of environments, files, privileges, installations, and lifecycle actions.
+- Build a provider-neutral core while prioritizing the ChatGPT experience.
+- Report evidence and limitations honestly instead of advertising unverified capabilities.
+
+## Core principles
+
+1. **ChatGPT-first, provider-neutral core:** optimize the user experience for ChatGPT while keeping execution policy and capabilities independent of any one AI provider.
+2. **Ternux is the computing foundation:** the current supported Ternux installation—including its existing Debian/desktop and professional/educational toolset—is required for Bridge local-computing use. Bridge does not ask Ternux to create a smaller Bridge-specific base.
+3. **Adapt to Ternux evolution:** integrate through documented public interfaces, runtime capability discovery, and isolated versioned adapters. Do not couple Bridge to Ternux internal paths or duplicate its implementation.
+4. **Native + managed guest computing:** Native Termux and Ternux-managed guests are distinct execution targets. Select the target explicitly for each task.
+5. **Dependency intelligence:** missing software triggers a compatibility and installation plan, not a blind command. Native packages use Native package management; guest packages use the selected guest's package manager through Ternux-supported execution.
+6. **Approval before mutation:** package installation, high-resource workloads, destructive writes, network exposure, and lifecycle changes require explicit owner authorization.
+7. **Tracked work:** long-running installs, builds, renders, and other workloads need job IDs, progress, logs, cancellation policy, completion detection, and post-run verification.
+8. **Evidence-based capability claims:** installed is not the same as healthy; GPU presence is not verified acceleration; a detected executable is not proof that a workload succeeds.
+9. **Privacy and least privilege:** no root by default, no implicit shared-storage/SD scan, no public phone listener, and no silent access expansion.
+10. **Resource-aware computing:** check disk, memory, CPU, thermal and execution limits where measurable; communicate estimates and uncertainty before large operations.
+
+## What conversational computing should look like
+
+### Example: create a Blender scene
+
+User: “Use Blender to create this scene.”
+
+Bridge should:
+- inspect whether Blender is available and identify Native/guest compatibility;
+- determine whether a GUI, display, GPU backend, or headless rendering path is actually needed;
+- recommend an execution target with reasons;
+- show install size, disk requirement, dependencies, and side effects if Blender is missing;
+- ask permission;
+- install through the selected environment's supported package route;
+- track the install job until it exits;
+- verify Blender's version and a safe capability probe;
+- proceed with the scene task and return the output.
+
+### Example: a Rust project
+
+If Rust is missing, Bridge should identify the intended target environment, explain the toolchain installation plan and footprint, ask approval, track installation, verify rustc/cargo, then continue the build or test job.
+
+These are intended workflows, not claims that every installer, application, GUI, or device backend is already implemented.
+
+## Architecture
+
+```text
+ChatGPT / compatible AI clients
+             |
+     Provider adapter (MCP)
+             |
+ Optional authenticated relay / tunnel
+             |
+ Device-initiated secure connection
+             |
+ Termux Bridge Core — Native Termux
+             |
+ Identity → Policy → Approval → Job Manager → Audit
+             |
+ Capability Registry + Dependency Planner
+             |
+      Environment Adapter Layer
+          /             \
+ Native Termux       Ternux Adapter
+ package/runtime     documented public API
+                         |
+                 Ternux-managed guest(s)
+          \             /
+           Workload adapters
+     build / test / render / media / AI
+```
+
+**Ownership boundaries**
+
+- **Termux Bridge:** AI-facing tools, policy, approval UX, dependency planning, job tracking, capability evidence, audit, and provider adapters.
+- **Ternux:** its installation, environment management, guest lifecycle, desktop/display, GPU configuration, and Ternux-managed services.
+- **Native Termux:** Android host environment and native package/runtime layer.
+- **AI provider:** task reasoning and orchestration; it does not bypass device-side policy.
+
+## Computing environments
+
+| Environment | Role | Selection |
+|---|---|---|
+| Native Termux | Android host, native CLI tools, device-local Bridge Core | Required |
+| Current Ternux base | Main local computing foundation and preinstalled toolset | Required |
+| Ternux-managed Debian/other guest | Isolated Linux workloads and guest-specific packages | Available according to installed Ternux configuration |
+| Additional guests/toolchains | Specialized or isolated workflows | Optional, owner-approved |
+| GPU/GUI workloads | Rendering, graphics, and compute where qualified | Capability- and workload-dependent |
+| NPU/HTP/QNN | Future device/backend acceleration | Experimental until qualified |
+
+Bridge must never silently switch a mutating command between Native and guest environments.
+
+## Intelligent dependency and job lifecycle
+
+A reusable dependency system should support arbitrary tools rather than a hard-coded Blender/Rust list.
+
+- **Discover:** inspect installed tools, versions, package managers, environment identity, and verified capabilities.
+- **Resolve:** map task requirements to compatible packages and execution targets.
+- **Plan:** show package source, versions, dependencies, disk/download estimates, permissions, and side effects.
+- **Approve:** obtain explicit owner consent for the exact plan.
+- **Execute:** delegate to the correct Native or Ternux-managed guest package manager.
+- **Track:** expose queued/running/waiting/completed/failed/cancelled states, progress where available, bounded logs, and timestamps.
+- **Verify:** check exit status, installed version, executable path, and task-specific smoke test.
+- **Resume:** continue the waiting task only after successful verification; otherwise explain the failure and propose a safe next step.
+
+A declined plan must not mutate the environment. Unknown package sources or unsupported installation routes must fail closed.
+
+## Security and privacy
+
+- Safe mode is the default.
+- Native Full Access is a separate local owner grant, not root and not an Android sandbox bypass.
+- No automatic su, sudo, root escalation, or permission bypass.
+- No implicit shared-storage or SD-card scanning.
+- No public listener on the Android device by default.
+- No silent package installation, guest startup, service restart, display mutation, or reboot.
+- Every remote request is subject to device-side identity, policy, and authorization.
+- Treat model arguments, repository content, command output, and remote payloads as untrusted data.
+- Bound command time, output, concurrency, storage, and job resources.
+
+See [Security model](docs/SECURITY.md) and [Privacy baseline](docs/PRIVACY.md).
+
+## ChatGPT integration and release direction
+
+ChatGPT is the primary intended operator. The product requires a supported provider integration and secure device connectivity; a local MCP stdio test alone is not a ChatGPT-to-phone connection.
+
+Private custom MCP availability and mobile support depend on current ChatGPT plan, workspace, and client surface. The project must validate the actual supported Apps SDK / MCP release route and test the published integration on the owner's account. Do not claim Android app compatibility before a real end-to-end test.
+
+See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md), [Plugin distribution](docs/PLUGIN-DISTRIBUTION.md), and [remote connectivity plan](docs/REMOTE-CONNECTIVITY-IMPLEMENTATION-PLAN.md).
+
+## Current implementation status
+
+This repository implements Native Termux bounded command execution, persistent PTY sessions, SQLite-backed tracked jobs with conservative restart reconciliation, local MCP stdio, read-only dependency-plan preview, policy primitives, device identity integration, and remote-connectivity prototypes. Latest CI run #489 passed 210 unit tests across Python 3.11–3.14 plus 3 MCP SDK integration tests. CI results are not equivalent to real Android or production acceptance.
+
+**Not yet implemented or accepted as production-ready:** trusted package metadata and complete dependency resolution, immutable owner approval and package installation, Ternux guest command execution, post-install verification and parent-task resumption, resource quotas/checkpointing, end-to-end ChatGPT-to-device production connectivity, production pairing/authorization review, comprehensive artifact handoff, and independent security review.
+
+No claim is made that Blender, Rust, arbitrary GUI applications, GPU acceleration, NPU acceleration, or all software installation routes are currently supported. Each capability must be detected and verified on the target environment.
+
+## Roadmap
+
+The next engineering priorities are:
+
+1. Stable Ternux adapter and compatibility contract.
+2. Runtime environment/capability discovery across Native and Ternux.
+3. Generic dependency resolver and approval-based installation plans.
+4. Durable job lifecycle for installs, builds, tests, and renders.
+5. Post-install verification and task resumption.
+6. Filesystem/workspace and artifact handoff.
+7. Secure device connectivity and provider integration.
+8. End-to-end ChatGPT acceptance, release review, and owner-account testing.
+
+See [Roadmap](docs/ROADMAP.md) for phase status and evidence.
 
 ## Documentation
 
 - [Product specification](docs/PRODUCT-SPEC.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Compute capabilities and evidence](docs/COMPUTE-CAPABILITIES.md)
-- [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md)
-- [Security model](docs/SECURITY.md)
-- [Security vulnerability reporting](SECURITY.md)
-- [Authentication primitives](docs/AUTHENTICATION-PRIMITIVES.md)
-- [Remote relay protocol and envelope codec](docs/REMOTE-RELAY-PROTOCOL.md)
-- [Relay broker prototype and limitations](docs/RELAY-BROKER.md)
-- [Native Termux full terminal access](docs/NATIVE-FULL-TERMINAL.md)
-- [Persistent terminal sessions](docs/PERSISTENT-TERMINAL-SESSIONS.md)
-- [Android Keystore device identity](docs/DEVICE-IDENTITY.md)
-- [Durable replay ledger](docs/DURABLE-REPLAY-LEDGER.md)
-- [Internal HTTPS relay service](docs/INTERNAL-RELAY-SERVICE.md)
-- [OAuth-protected ChatGPT MCP gateway](docs/INTERNAL-RELAY-SERVICE.md#chatgpt-facing-mcp-gateway)
-- [Privacy policy draft](legal/PRIVACY-POLICY-DRAFT.md)
-- [Terms of service draft](legal/TERMS-OF-SERVICE-DRAFT.md)
-- [Security disclosure draft](legal/SECURITY-DISCLOSURE-DRAFT.md)
-- [Remote connectivity implementation plan](docs/REMOTE-CONNECTIVITY-IMPLEMENTATION-PLAN.md)
-- [Safe execution policy engine](docs/POLICY-ENGINE.md)
-- [Audit and bounded execution](docs/AUDIT-AND-BOUNDED-EXECUTION.md)
-- [Provider-neutral Core API](docs/CORE-API.md)
-- [Local MCP stdio adapter](docs/MCP-STDIO-ADAPTER.md)
+- [Ternux integration contract](docs/TERNux-INTEGRATION.md)
+- [Ternux-first installation model](docs/TERNux-MODULAR-INSTALLATION.md)
+- [Installation and deployment](docs/INSTALLATION.md)
 - [MCP API](docs/MCP-API.md)
-- [Ternux integration](docs/TERNux-INTEGRATION.md)
-- [Installation](docs/INSTALLATION.md)
-- [Testing and acceptance](docs/TESTING.md)
-- [Plugin distribution and release](docs/PLUGIN-DISTRIBUTION.md)
+- [Security model](docs/SECURITY.md)
 - [Privacy baseline](docs/PRIVACY.md)
+- [Testing and acceptance](docs/TESTING.md)
+- [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md)
+- [Remote connectivity implementation plan](docs/REMOTE-CONNECTIVITY-IMPLEMENTATION-PLAN.md)
+- [Plugin distribution and release](docs/PLUGIN-DISTRIBUTION.md)
 - [Roadmap](docs/ROADMAP.md)
-- [ADR 0001: boundaries and trust](docs/adr/0001-boundaries-and-trust.md)
-- [ADR 0002: ChatGPT-first universal architecture](docs/adr/0002-chatgpt-first-universal-architecture.md)
-- [ADR 0003: plugin release and owner testing](docs/adr/0003-plugin-release-and-owner-testing.md)
-- [ADR 0004: device-initiated remote transport](docs/adr/0004-device-initiated-remote-transport.md)
 - [Contributing](CONTRIBUTING.md)
 
-## Current state
+## Contributing
 
-The feature branch includes:
-- Owner-enabled Native Termux non-interactive command execution.
-- Persistent PTY sessions with bounded session count, input/output, read wait, idle expiry, and Bridge-owned process cleanup.
-- Local Android Keystore device identity adapter using P-256 ECDSA/SHA-256 through Termux:API. Key creation is a local CLI action requiring explicit confirmation; no key has been created on the owner's phone.
-- Local MCP stdio integration with conditional terminal/session tools.
-
-GitHub Actions run #288 passed 134 unit tests on Python 3.11, 3.12, and 3.13, plus all three real MCP SDK stdio integration tests. This is Ubuntu CI evidence only. Android PTY behavior, actual Termux:API keystore support, and the reported hardware-backed status must still be verified on the owner's phone.
-
-The outbound HTTPS device polling agent, durable device/client grants, relay queue, OAuth JWT resource verifier, and Streamable HTTP MCP gateway are implemented. GitHub Actions run #397 passed 165 unit tests on Python 3.11–3.13 and the MCP SDK integration suite. External OAuth provider configuration, real Android validation, hosting, and ChatGPT account acceptance remain open. There is no public MCP endpoint, device-initiated relay client, durable pairing service, production authentication middleware, or ChatGPT-to-phone connection. The in-memory authentication and relay broker prototypes are not safe to expose publicly. MCP Inspector validation and independent security review remain pending.
-
-## Development rule
-
-Development proceeds through Native Termux Core, secure device connectivity, provider integration, release readiness, public submission, and owner-account installation/testing. Device discovery remains read-only. Native terminal access stays disabled until the owner enables it locally. No device configuration, service, guest, display, shared-storage or reboot operation is performed by development/CI.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), preserve the Native/Ternux ownership boundary, and include tests, security impact, exact evidence, and documentation for every behavior change.
 
 ## License
 

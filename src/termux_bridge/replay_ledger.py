@@ -181,8 +181,7 @@ class DurableReplayLedger:
         cutoff = now - self.retention_seconds
         cursor = self._db.execute(
             """DELETE FROM replay_records
-               WHERE status IN ('completed','interrupted','rejected')
-                 AND expires_at < ?""",
+               WHERE expires_at < ?""",
             (cutoff,),
         )
         return max(cursor.rowcount, 0)

@@ -24,7 +24,7 @@ class McpAdapterTests(unittest.TestCase):
     def test_adapter_exposes_only_read_only_core_tools_by_default(self):
         server = create_server(server_factory=FakeServer)
         self.assertEqual(server.name, "Termux Bridge")
-        self.assertEqual(set(server.tools), {"bridge_inspect", "bridge_policy_preview"})
+        self.assertEqual(set(server.tools), {"bridge_inspect", "bridge_dependency_plan", "bridge_policy_preview"})
 
     def test_policy_preview_never_executes(self):
         server = create_server(core=BridgeCore(), server_factory=FakeServer)
