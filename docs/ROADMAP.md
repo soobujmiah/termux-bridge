@@ -1,7 +1,7 @@
 # Roadmap
 
 **Product direction:** ChatGPT-first, provider-neutral execution core.
-**Current branch:** `feature/phase-2-persistent-sessions`.
+**Current integration branch:** `feat/ternux-first-modular-install` (Draft PR #6).
 **Current state:** Owner-enabled Native Termux non-interactive execution and persistent PTY session paths implemented. Phase 2 CI and real Android validation are pending.
 
 ## Phase 0 — Product and integration feasibility
@@ -39,7 +39,8 @@
 - [x] POSIX process-group cleanup on timeout.
 - [x] Device-local enable/disable commands and owner-only config permissions.
 - [x] Persistent PTY/interactive terminal sessions (owner-gated, bounded, process-local).
-- [ ] Long-running job lifecycle, cancellation and process ownership.
+- [ ] Durable long-running job lifecycle, cancellation and process ownership.
+- [ ] Parent/child task dependency graph so a task can wait for installation and resume only after verification.
 - [ ] Structured filesystem read/write/delete tools across Termux userland.
 - [ ] Artifact collection and controlled retrieval.
 - [ ] Resource quotas and descendant containment beyond ordinary process groups.
@@ -56,13 +57,21 @@
 
 **Full Access warning:** arbitrary shell commands can perform operations equivalent to structured delete/install/lifecycle tools. The local Full Access toggle is therefore a broad trust grant, not per-command approval.
 
-## Phase 4 — Ternux and workload adapters
+## Phase 4 — Ternux, dependencies and workload orchestration
 
-- [ ] Versioned Ternux compatibility fixtures.
-- [ ] Optional guest execution through documented Ternux interfaces.
-- [ ] Dependency planning and approval workflow.
-- [ ] Verified GPU/GUI workload adapter.
+- [ ] Stable public Ternux adapter contract and compatibility negotiation.
+- [ ] Runtime capability discovery across Native Termux and Ternux-managed environments.
+- [ ] Versioned Ternux compatibility fixtures and contract tests; isolate release-specific changes to adapters.
+- [ ] Explicit Native-vs-guest environment selection and documented guest execution.
+- [ ] Generic dependency discovery and resolver for arbitrary tools/toolchains (not a hard-coded Blender/Rust catalogue).
+- [ ] Installation plans with package source, version, target environment, dependencies, storage/download estimates, privileges and side effects.
+- [ ] Immutable approval binding between the reviewed plan and the executed install.
+- [ ] Native and guest package-manager adapters with Ternux ownership preserved.
+- [ ] Durable tracked jobs for installs, builds, tests and renders; progress, bounded logs, cancellation and recovery semantics.
+- [ ] Post-install verification (exit status, executable, version and smoke test) before resuming the parent task.
+- [ ] Verified GUI/GPU workload adapter; report headless alternatives where supported.
 - [ ] Integrate existing Blender GPU MCP without duplicating its responsibilities.
+- [ ] Resource-aware scheduling and storage checks for large workloads.
 
 ## Phase 5 — Secure remote connectivity
 
