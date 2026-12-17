@@ -2,7 +2,7 @@
 
 **Product direction:** ChatGPT-first, universal architecture (Decision C).
 **Release direction:** Build → verify → submit to Plugins Directory → install and test.
-**Status:** Native Termux non-interactive and persistent PTY terminal foundations are implemented, alongside a local Android Keystore device-identity adapter. GitHub Actions run #288 passed 134 unit tests on Python 3.11–3.13 and three real MCP SDK stdio integration tests. Actual Android/Termux validation and secure remote connectivity remain pending.
+**Status:** Phase 1 Native Termux execution, Phase 2 persistent PTY sessions, Android Keystore identity adapter, outbound HTTPS device agent, durable relay queue, OAuth-protected Streamable HTTP MCP gateway, and device-side replay protection are implemented on stacked feature branches. Phase 2 GitHub Actions run #407 passed 165 unit tests on each of Python 3.11–3.13 plus the MCP SDK integration job. Real Android/Termux validation, external OAuth configuration, OpenAI client mTLS verification, production hosting, and ChatGPT account acceptance remain pending.
 
 Termux Bridge is a personal AI compute gateway for Android. Its primary purpose is to let ChatGPT, through a supported integration surface, plan and request approved work on the owner's Android device: inspect environments, use the owner's locally enabled Native Termux terminal, work across Termux-accessible userland files, build and test software, use verified CPU/GPU workloads, and return logs and artifacts.
 
@@ -84,7 +84,7 @@ The feature branch includes:
 
 GitHub Actions run #288 passed 134 unit tests on Python 3.11, 3.12, and 3.13, plus all three real MCP SDK stdio integration tests. This is Ubuntu CI evidence only. Android PTY behavior, actual Termux:API keystore support, and the reported hardware-backed status must still be verified on the owner's phone.
 
-The outbound HTTPS device polling agent, durable device/client grants, relay queue, OAuth JWT resource verifier, and Streamable HTTP MCP gateway are implemented. GitHub Actions run #397 passed 165 unit tests on Python 3.11–3.13 and the MCP SDK integration suite. External OAuth provider configuration, real Android validation, hosting, and ChatGPT account acceptance remain open. There is no public MCP endpoint, device-initiated relay client, durable pairing service, production authentication middleware, or ChatGPT-to-phone connection. The in-memory authentication and relay broker prototypes are not safe to expose publicly. MCP Inspector validation and independent security review remain pending.
+The outbound HTTPS device polling agent, durable device/client grants, SQLite relay queue, device-side replay ledger, OAuth JWT resource verifier, and Streamable HTTP MCP gateway are implemented in the Phase 2 feature branch. GitHub Actions run #407 passed 165 unit tests on each of Python 3.11–3.13 plus the real MCP SDK integration job. These are Ubuntu CI results, not Android acceptance. No public MCP endpoint has been deployed; the external OAuth authorization server, OpenAI-managed client mTLS verification, production pairing/approval UX, Android Keystore and PTY validation, and ChatGPT-to-phone end-to-end connection remain open. The earlier in-memory relay/auth prototypes are not production components; the durable SQLite relay implementation supersedes the broker prototype for the current path. MCP Inspector validation and independent security review remain pending.
 
 ## Development rule
 
