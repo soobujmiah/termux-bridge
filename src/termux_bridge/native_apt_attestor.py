@@ -35,10 +35,25 @@ class SignatureAttestation:
 
 
 def _run_gpgv(argv: Sequence[str], *, timeout: float = 10.0) -> subprocess.CompletedProcess[str]:
+    """Run the Termux-owned verifier without trusting a caller-controlled PATH."""
+    prefix = Path("/data/data/com.termux/files/usr")
+    executable = prefix / "bin" / "gpgv"
+    if not argv or argv[0] != "gpgv":
+        raise ValueError("gpgv_command_invalid")
+    if executable.is_symlink() or not executable.is_file() or not os.access(executable, os.X_OK):
+        raise FileNotFoundError("native_termux_gpgv_unavailable")
     return subprocess.run(
-        list(argv), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        [str(executable), *list(argv[1:])],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-        timeout=timeout, check=False, env={"PATH": os.environ.get("PATH", "")},
+        timeout=timeout, check=False,
+        env={
+            "PATH": f"{prefix}/bin:/system/bin:/system/xbin",
+            "PREFIX": str(prefix),
+            "LANG": "C",
+            "LC_ALL": "C",
+        },
+        cwd="/",
     )
 
 
