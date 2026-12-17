@@ -62,6 +62,19 @@ class DurableReplayLedgerTests(unittest.TestCase):
                 with self.assertRaises(ReplayLedgerFull):
                     ledger.claim(*self.make_request("req-2"))
 
+    def test_expired_accepted_claim_is_pruned_after_retention(self):
+        now = [1000]
+        with tempfile.TemporaryDirectory() as directory:
+            with DurableReplayLedger(
+                Path(directory) / "ledger.db", max_records=1,
+                retention_seconds=30, clock=lambda: now[0],
+            ) as ledger:
+                self.assertTrue(ledger.claim(*self.make_request()))
+                now[0] = 1200
+                request = ("req-2", "client-a", "device-a", 1200, 1260, "c" * 64)
+                self.assertTrue(ledger.claim(*request))
+                self.assertEqual(ledger.count(), 1)
+
     def test_terminal_records_are_pruned_only_after_retention(self):
         now = [1000]
         with tempfile.TemporaryDirectory() as directory:
