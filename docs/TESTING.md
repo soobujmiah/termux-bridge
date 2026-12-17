@@ -1,6 +1,6 @@
 # Testing and Acceptance Plan
 
-**Status:** All six implementation/documentation PRs (#1–#6) are merged into `main`. Main CI run #544 passed the Python 3.11–3.14 unit-test matrix and MCP SDK stdio integration. Android/Termux, Ternux guest execution, production OAuth/mTLS, and ChatGPT-to-device validation remain pending.
+**Status:** All six implementation/documentation PRs (#1–#6) are merged into `main`. Main CI run #549 passed the Python 3.11–3.14 unit-test matrix and MCP SDK stdio integration. Android/Termux, Ternux guest execution, production OAuth/mTLS, and ChatGPT-to-device validation remain pending.
 
 ## Test layers
 
@@ -15,7 +15,7 @@
 
 ## Current CI evidence
 
-GitHub Actions run #544 ([main run](https://github.com/soobujmiah/termux-bridge/actions/runs/50114197665)) completed successfully on merged main commit `34807e4b4cc311828d568da3dd98b0da8b430f42`. The workflow compiled `src` and `tests`, ran the Python 3.11, 3.12, 3.13, and 3.14 unit-test matrix, validated the Android preflight shell syntax, and passed the pinned MCP SDK stdio integration job. These results validate the merged code on Ubuntu CI only; they do not validate Android/Termux behavior, Ternux guest execution, Android Keystore, MCP Inspector, OAuth provider configuration, or ChatGPT product compatibility. Earlier Phase 1/2 runs #407 and #408 remain historical evidence for their respective branch revisions.
+GitHub Actions run #549 ([main run](https://github.com/soobujmiah/termux-bridge/actions/runs/50116045219)) completed successfully on merged main commit `6046b95f3a0b4c35dcbefc621d9957b5d154ce2c`. The workflow compiled `src` and `tests`, ran the Python 3.11, 3.12, 3.13, and 3.14 unit-test matrix, validated the Android preflight shell syntax, and passed the pinned MCP SDK stdio integration job. Run #549 includes the post-merge APT InRelease TOCTOU fix and stricter Ternux v3 manager-contract validation. These results validate the merged code on Ubuntu CI only; they do not validate Android/Termux behavior, Ternux guest execution, Android Keystore, MCP Inspector, OAuth provider configuration, or ChatGPT product compatibility. Earlier Phase 1/2 runs #407 and #408 remain historical evidence for their respective branch revisions.
 
 ## Acceptance tiers
 
