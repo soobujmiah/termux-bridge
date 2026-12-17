@@ -47,10 +47,9 @@ def build_gateway(*, store: RelayQueue, issuer: str, audience: str,
                   jwks_uri: str, resource_url: str, hostname: str):
     try:
         from pydantic import AnyUrl
-        from mcp.server.fastmcp import FastMCP
+        from mcp.server.mcpserver import MCPServer
         from mcp.server.auth.settings import AuthSettings
         from mcp.server.auth.middleware.auth_context import get_access_token
-        from mcp.server.transport_security import TransportSecuritySettings
     except ImportError as exc:
         raise RuntimeError(
             "Install MCP/OAuth gateway support: pip install 'termux-bridge[mcp,oauth]'"
@@ -68,26 +67,15 @@ def build_gateway(*, store: RelayQueue, issuer: str, audience: str,
         required_scopes=["bridge.remote"],
         validate_token_resource=False,
     )
-    security = TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=[hostname, hostname + ":443"],
-        allowed_origins=["https://chatgpt.com", "https://chat.openai.com"],
-    )
-    mcp = FastMCP(
+    mcp = MCPServer(
         "Termux Bridge",
         instructions=(
             "Remote execution gateway for a paired Native Termux device. "
             "Device-local policy and owner grants are authoritative. "
             "Do not infer that a tool is available unless the device reports it."
         ),
-        host="0.0.0.0",
-        port=int(os.environ.get("TERMUX_BRIDGE_MCP_PORT", "8787")),
         auth=auth,
         token_verifier=token_verifier,
-        transport_security=security,
-        json_response=True,
-        stateless_http=True,
-        max_request_body_size=262144,
     )
 
     def principal_id() -> str | None:
@@ -302,7 +290,19 @@ def main() -> int:
         store=store, issuer=issuer, audience=audience,
         jwks_uri=jwks_uri, resource_url=resource_url, hostname=hostname,
     )
-    app = mcp.streamable_http_app()
+    from mcp.server.transport_security import TransportSecuritySettings
+    security = TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=[hostname, hostname + ":443"],
+        allowed_origins=["https://chatgpt.com", "https://chat.openai.com"],
+    )
+    app = mcp.streamable_http_app(
+        host="0.0.0.0",
+        json_response=True,
+        stateless_http=True,
+        max_request_body_size=262144,
+        transport_security=security,
+    )
     uvicorn.run(
         app,
         host=os.environ.get("TERMUX_BRIDGE_BIND", "0.0.0.0"),
