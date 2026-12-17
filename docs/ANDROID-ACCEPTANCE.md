@@ -83,23 +83,31 @@ The preflight and tests did not create a key, change permissions, enable Full Ac
 
 ## 3.2 Optional MCP SDK integration test on Native Termux
 
-The base suite intentionally skips tests that require the optional MCP SDK. On Native Termux, install that extra using the Termux User Repository (TUR) PyPI index so pip can select an Android/Bionic-compatible `pydantic-core` wheel:
+The base suite intentionally skips tests that require the optional MCP SDK. Its dependency tree includes two Rust-backed native extensions. Install Android-compatible wheels explicitly rather than allowing pip to fall back to source builds.
+
+First install `rpds-py` from Flet's Android binary package index, requiring a wheel:
+
+```sh
+python -m pip install --index-url https://pypi.flet.dev --only-binary=rpds-py 'rpds-py==2026.9.1'
+```
+
+Then install the project's pinned MCP extra with TUR available for the Android `pydantic-core` wheel:
 
 ```sh
 python -m pip install --extra-index-url https://termux-user-repository.github.io/pypi/ -e '.[mcp]'
 ```
 
-This is a Python-environment package installation only. It does not install Android packages, modify persistent pip configuration, create a device key, enable Native Full Access, start/restart services, access shared storage, or reboot the device. TUR is a community-maintained repository rather than the official Termux package repository.
+Flet's index and TUR are third-party binary package sources, not the official Termux repository. Both commands affect only the active Python environment and do not modify persistent pip configuration. They do not install Android packages, install Rust, create a device key, enable Native Full Access, start/restart services, access shared storage, or reboot the device.
 
 Verify imports, then rerun the suite:
 
 ```sh
-python -m pip show mcp pydantic pydantic-core
-python -c "import mcp, pydantic_core; print('MCP SDK and pydantic-core imports OK')"
+python -m pip show mcp pydantic pydantic-core rpds-py
+python -c "import mcp, pydantic_core, rpds; print('MCP SDK native dependencies import OK')"
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
-Expected result: the six optional MCP SDK-dependent tests should run rather than skip. This is still local MCP SDK validation, not remote ChatGPT connectivity. If pip attempts to build `pydantic-core` from a source archive or reports no matching Android wheel, stop and share the complete error; do not install Rust or alter the system Python toolchain as an improvised workaround.
+Expected result: the six optional MCP SDK-dependent tests should run rather than skip. This is still local MCP SDK validation, not remote ChatGPT connectivity. If pip attempts to build either Rust-backed package from a source archive or reports no matching Android wheel, stop and share the complete error; do not install Rust or alter the system Python toolchain as an improvised workaround.
 
 ## 4. Device identity gate — do not initialize automatically
 
