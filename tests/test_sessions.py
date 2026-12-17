@@ -136,6 +136,17 @@ class NativeSessionManagerTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             manager.read("missing-session")
 
+    def test_write_backpressure_is_bounded(self):
+        manager = self.make_manager(max_write_wait_seconds=0.01)
+        session = manager.start()
+        try:
+            with patch("termux_bridge.sessions.os.write", side_effect=BlockingIOError):
+                with patch("termux_bridge.sessions.select.select", return_value=([], [], [])):
+                    with self.assertRaisesRegex(TimeoutError, "session_write_backpressure_timeout"):
+                        manager.write(session.session_id, "x" * 4096)
+        finally:
+            manager.close_all()
+
 
 if __name__ == "__main__":
     unittest.main()

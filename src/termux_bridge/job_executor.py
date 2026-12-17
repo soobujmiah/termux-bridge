@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .jobs import JobNotFound, JobState, JobStore
-from .native_terminal import NativeTerminalExecutor
+from .native_terminal import NativeTerminalExecutor, _child_environment
 
 
 class JobExecutionError(Exception):
@@ -108,7 +108,7 @@ class NativeJobExecutor:
             process = subprocess.Popen(
                 argv, shell=False, cwd=cwd, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, close_fds=True,
-                env=None, start_new_session=(os.name == "posix"),
+                env=_child_environment(self.terminal.shell_path), start_new_session=(os.name == "posix"),
             )
         except OSError as exc:
             self.store.transition(job_id, owner_id=self.owner_id, state=JobState.FAILED,

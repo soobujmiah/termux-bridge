@@ -14,6 +14,23 @@ from pathlib import Path
 from .runner import _BoundedPipeReader, _kill_process_group
 
 
+def _child_environment(shell_path: str) -> dict[str, str]:
+    """Build a deliberately small child environment for owner-approved shells.
+
+    Credentials and interpreter injection hooks from the Bridge process are not
+    forwarded. Shell startup files may still configure the user's interactive
+    Termux environment after the process starts.
+    """
+    allowed = ("PATH", "HOME", "PREFIX", "TMPDIR", "LANG", "LC_ALL", "TERM")
+    child_env = {
+        key: value
+        for key in allowed
+        if (value := os.environ.get(key)) is not None and "\x00" not in value
+    }
+    child_env["SHELL"] = shell_path
+    return child_env
+
+
 @dataclass(frozen=True)
 class TerminalResult:
     status: str
@@ -97,7 +114,7 @@ class NativeTerminalExecutor:
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 close_fds=True,
-                env=None,
+                env=_child_environment(self.shell_path),
                 start_new_session=(os.name == "posix"),
             )
         except OSError as exc:
