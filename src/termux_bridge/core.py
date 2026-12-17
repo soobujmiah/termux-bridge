@@ -228,7 +228,18 @@ class BridgeCore:
                 if operation == "submit":
                     if args.get("environment", "native") != "native":
                         raise CoreError("environment_not_allowed", "Tracked jobs currently support Native Termux only.")
-                    result = self.job_executor.submit(args.get("command"), cwd=args.get("cwd"),
+                    effective_cwd = args.get("cwd") or self.terminal_executor.default_cwd
+                    execute_decision = self.policy_engine.evaluate(
+                        self.policy_context, PolicyRequest(Operation.EXECUTE, "native")
+                    )
+                    if not execute_decision.allowed:
+                        raise CoreError("permission_denied", execute_decision.reason)
+                    cwd_decision = self.policy_engine.evaluate(
+                        self.policy_context, PolicyRequest(Operation.READ, "native", effective_cwd)
+                    )
+                    if not cwd_decision.allowed:
+                        raise CoreError("working_directory_denied", cwd_decision.reason)
+                    result = self.job_executor.submit(args.get("command"), cwd=effective_cwd,
                                                       timeout_seconds=args.get("timeout_seconds", 900.0))
                 elif operation == "get":
                     result = self.job_executor.get(args.get("job_id"))
