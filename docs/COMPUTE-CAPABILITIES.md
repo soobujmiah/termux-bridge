@@ -19,6 +19,17 @@ Termux Bridge exposes the compute the device can actually use—not every hardwa
 | GUI/display | Workload can access a healthy display | Display health and ownership; GUI success test |
 | Artifact handoff | Return generated outputs to AI client | Size/type policy and end-to-end retrieval test |
 
+## GUI/display state is not binary
+
+A stopped or unreported X11/display server must not be interpreted as proof that the GUI stack is missing. Bridge must distinguish:
+
+- **Available/configured but unverified:** a display endpoint is configured; this is not proof that the server is healthy or reachable.
+- **Installed but inactive:** GUI/display-related components are detected, but no display endpoint is configured for the current process.
+- **Not observed:** no known executable or endpoint was found. This is not proof that an external Termux:X11 application, a Ternux-managed GUI path, or another supported display route is absent.
+- **Qualified/healthy:** only after an explicit, read-only health check or an owner-approved representative GUI workload succeeds.
+
+Native Termux, Termux:X11, and Ternux-managed guest/display capabilities must be reported separately. A GUI path available through Ternux must not be discarded merely because the Native CLI process cannot currently see an active display endpoint. Discovery must not start, stop, attach to, or reconfigure a display session.
+
 ## Known device evidence (planning context, not a live Bridge report)
 
 The project owner has previously validated an Android device with Snapdragon 8s Gen 4 / Adreno 825 and a Debian PRoot graphics path using Mesa Turnip/Zink. A Blender EEVEE Next test reportedly completed successfully in that guest. This is historical project context, not current runtime telemetry or a Bridge acceptance result.
@@ -31,6 +42,7 @@ Each capability should report:
 - stable capability ID and schema version;
 - environment target (native or named guest);
 - status: available, unavailable, unsupported, unverified, or degraded;
+- a machine-readable state distinguishing installed/inactive from absent/unobserved;
 - required permissions and approval level;
 - detected implementation/driver/tool version where safe;
 - evidence timestamp and test identifier;
@@ -38,12 +50,12 @@ Each capability should report:
 
 ## Safety and honesty
 
-A GPU device being present does not prove compute access. A renderer name alone does not prove a successful workload. A display socket alone does not prove a healthy GUI session. Do not auto-start guests, displays, services, or install dependencies to make a capability appear available. Any lifecycle change requires explicit owner approval.
+A GPU device being present does not prove compute access. A renderer name alone does not prove a successful workload. A display socket or environment variable alone does not prove a healthy GUI session. Do not auto-start guests, displays, services, or install dependencies to make a capability appear available. Any lifecycle change requires explicit owner approval.
 
 ## Initial implementation order
 
 1. Read-only Native Termux CPU/runtime/filesystem discovery.
 2. Read-only Ternux and optional guest discovery.
 3. Build/test toolchain discovery.
-4. GPU/GUI capability inspection without lifecycle mutation.
-5. Workload qualification only after an approved test plan.
+4. GUI/display presence, inactivity and health evidence without lifecycle mutation.
+5. GPU/workload qualification only after an approved test plan.
