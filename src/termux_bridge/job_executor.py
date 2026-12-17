@@ -6,6 +6,7 @@ running processes are never automatically resumed or reattached.
 from __future__ import annotations
 
 import os
+import fcntl
 import signal
 import subprocess
 import threading
@@ -32,6 +33,27 @@ class NativeJobExecutor:
         self.store = store
         self.terminal = terminal
         self.owner_id = owner_id
+        self._lock_fd: int | None = None
+        lock_path = self.store.database_path.with_suffix(
+            self.store.database_path.suffix + ".executor.lock"
+        )
+        self._lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(self._lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            os.close(self._lock_fd)
+            self._lock_fd = None
+            raise RuntimeError("another Bridge job executor already owns this job store") from exc
+        try:
+            os.ftruncate(self._lock_fd, 0)
+            os.write(self._lock_fd, str(os.getpid()).encode("ascii"))
+            os.fsync(self._lock_fd)
+            self.store.reconcile_interrupted_jobs(owner_id=self.owner_id)
+        except Exception:
+            fcntl.flock(self._lock_fd, fcntl.LOCK_UN)
+            os.close(self._lock_fd)
+            self._lock_fd = None
+            raise
         self.max_timeout_seconds = max_timeout_seconds
         self.max_concurrent_jobs = max_concurrent_jobs
         self._lock = threading.RLock()
@@ -206,3 +228,7 @@ class NativeJobExecutor:
             threads = list(self._threads.values())
         for thread in threads:
             thread.join(timeout=3.0)
+        if self._lock_fd is not None:
+            fcntl.flock(self._lock_fd, fcntl.LOCK_UN)
+            os.close(self._lock_fd)
+            self._lock_fd = None
