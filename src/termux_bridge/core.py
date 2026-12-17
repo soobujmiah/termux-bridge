@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from .discovery import discover
+from .job_executor import NativeJobExecutor
+from .jobs import JobNotFound, JobStore
 from .native_terminal import NativeTerminalExecutor
 from .sessions import NativeSessionManager
 from .policy import (
@@ -63,6 +65,15 @@ _TERMINAL_SCHEMA = {
     "required": ["command"],
     "additionalProperties": False,
 }
+_JOB_SCHEMAS = {
+ "bridge.job.submit":{"type":"object","properties":{"command":{"type":"string","minLength":1,"maxLength":32768},"environment":{"type":"string","enum":["native"]},"cwd":{"type":"string","minLength":1},"timeout_seconds":{"type":"number","minimum":0.1,"maximum":3600}},"required":["command"],"additionalProperties":False},
+ "bridge.job.get":{"type":"object","properties":{"job_id":{"type":"string","minLength":1,"maxLength":128}},"required":["job_id"],"additionalProperties":False},
+ "bridge.job.list":{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":200}},"additionalProperties":False},
+ "bridge.job.logs":{"type":"object","properties":{"job_id":{"type":"string","minLength":1,"maxLength":128},"limit":{"type":"integer","minimum":1,"maximum":500}},"required":["job_id"],"additionalProperties":False},
+ "bridge.job.cancel":{"type":"object","properties":{"job_id":{"type":"string","minLength":1,"maxLength":128}},"required":["job_id"],"additionalProperties":False},
+}
+
+
 _SESSION_SCHEMAS = {
     "bridge.terminal.session.start": {
         "type": "object", "properties": {"cwd": {"type": "string", "minLength": 1}},
@@ -102,11 +113,13 @@ class BridgeCore:
         policy_engine: PolicyEngine | None = None,
         terminal_executor: NativeTerminalExecutor | None = None,
         session_manager: NativeSessionManager | None = None,
+        job_executor: NativeJobExecutor | None = None,
     ):
         self.policy_context = policy_context or PolicyContext()
         self.policy_engine = policy_engine or PolicyEngine()
         self.terminal_executor = terminal_executor
         self.session_manager = session_manager
+        self.job_executor = job_executor
         self._terminal_enabled = (
             terminal_executor is not None
             and terminal_executor.enabled is True
@@ -153,6 +166,16 @@ class BridgeCore:
                     ToolSpec(name, descriptions[name], schema).to_dict()
                     for name, schema in _SESSION_SCHEMAS.items()
                 )
+        if self._terminal_enabled and self.job_executor is not None:
+            descriptions = {
+                "bridge.job.submit": "Start a tracked long-running Native Termux command.",
+                "bridge.job.get": "Get the durable status of an owner-scoped job.",
+                "bridge.job.list": "List recent owner-scoped jobs.",
+                "bridge.job.logs": "Read bounded stdout/stderr logs for a job.",
+                "bridge.job.cancel": "Request cancellation of a running Bridge-owned job.",
+            }
+            tools.extend(ToolSpec(name, descriptions[name], _JOB_SCHEMAS[name]).to_dict()
+                         for name in _JOB_SCHEMAS)
         return tools
 
     def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -191,6 +214,36 @@ class BridgeCore:
                     "executed": False,
                 },
             }
+
+        if name.startswith("bridge.job."):
+            if not self._terminal_enabled or self.job_executor is None:
+                raise CoreError("jobs_disabled", "Tracked jobs require the local Native Full Access grant and job executor.")
+            operation = name.rsplit(".", 1)[-1]
+            allowed = {"submit":{"command","environment","cwd","timeout_seconds"},
+                       "get":{"job_id"},"list":{"limit"},"logs":{"job_id","limit"},
+                       "cancel":{"job_id"}}
+            if operation not in allowed or set(args) - allowed[operation]:
+                raise CoreError("invalid_arguments", "Invalid job arguments.")
+            try:
+                if operation == "submit":
+                    if args.get("environment", "native") != "native":
+                        raise CoreError("environment_not_allowed", "Tracked jobs currently support Native Termux only.")
+                    result = self.job_executor.submit(args.get("command"), cwd=args.get("cwd"),
+                                                      timeout_seconds=args.get("timeout_seconds", 900.0))
+                elif operation == "get":
+                    result = self.job_executor.get(args.get("job_id"))
+                elif operation == "list":
+                    result = {"jobs": self.job_executor.list(args.get("limit", 50))}
+                elif operation == "logs":
+                    result = {"job_id": args.get("job_id"),
+                              "logs": self.job_executor.logs(args.get("job_id"), args.get("limit", 100))}
+                else:
+                    result = self.job_executor.cancel(args.get("job_id"))
+                return {"ok": True, "data": result}
+            except JobNotFound as exc:
+                raise CoreError("job_not_found", "The requested job does not exist.") from exc
+            except (ValueError, PermissionError, RuntimeError, OSError) as exc:
+                raise CoreError("job_request_rejected", str(exc)) from exc
 
         if name == "bridge.terminal.execute":
             if not self._terminal_enabled or self.terminal_executor is None:
