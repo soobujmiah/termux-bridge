@@ -1,14 +1,8 @@
-"""Read-only verifier for cached APT InRelease signatures.
-
-This verifies an explicitly selected cached InRelease file against explicitly
-selected local APT keyrings using gpgv. It does not fetch keys or metadata and
-does not mutate package state. Callers must still bind each package index to
-the signed Release SHA256 entry before treating a complete repository plan as
-trusted; this module deliberately does not grant package-plan eligibility.
-"""
+"""Read-only verifier for cached APT InRelease signatures."""
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import os
 import re
 import subprocess
@@ -27,6 +21,7 @@ _DATE = re.compile(r"(?m)^Date:\s*(.+?)\s*$")
 class SignatureAttestation:
     status: str
     release_file: str
+    release_sha256: str | None
     signer_fingerprint: str | None
     release_date: str | None
     valid_until: str | None
@@ -69,6 +64,7 @@ def verify_inrelease_signature(
     """Verify one cached InRelease against pinned local signing fingerprints."""
     release = Path(release_file)
     blockers: list[str] = []
+    release_sha256 = None
     if release.is_symlink() or not release.is_file():
         blockers.append("inrelease_file_missing_or_symlink")
     if not isinstance(keyrings, (list, tuple)) or not keyrings:
@@ -89,15 +85,22 @@ def verify_inrelease_signature(
 
     stdout = ""
     if not blockers:
-        argv = ["gpgv", "--status-fd", "1"]
-        for ring in ring_paths:
-            argv.extend(["--keyring", ring])
-        argv.append(str(release))
         try:
+            before = hashlib.sha256(release.read_bytes()).hexdigest()
+            argv = ["gpgv", "--status-fd", "1"]
+            for ring in ring_paths:
+                argv.extend(["--keyring", ring])
+            argv.append(str(release))
             result = run(argv, timeout=10.0)
             stdout = result.stdout or ""
             if result.returncode != 0:
                 blockers.append("inrelease_signature_verification_failed")
+            else:
+                after = hashlib.sha256(release.read_bytes()).hexdigest()
+                if before != after:
+                    blockers.append("inrelease_changed_during_verification")
+                else:
+                    release_sha256 = after
         except (OSError, subprocess.TimeoutExpired):
             blockers.append("gpgv_unavailable_or_timed_out")
 
@@ -109,10 +112,13 @@ def verify_inrelease_signature(
         blockers.append("signing_fingerprint_not_allowlisted")
 
     text = ""
-    if not blockers or "inrelease_signature_verification_failed" in blockers:
+    if release_sha256:
         try:
-            text = release.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+            text = release.read_text(encoding="utf-8", errors="strict")
+            if hashlib.sha256(text.encode("utf-8")).hexdigest() != release_sha256:
+                blockers.append("inrelease_changed_after_signature_verification")
+                text = ""
+        except (OSError, UnicodeError):
             blockers.append("inrelease_content_unreadable")
     date_match = _DATE.search(text)
     until_match = _VALID_UNTIL.search(text)
@@ -137,6 +143,7 @@ def verify_inrelease_signature(
     return SignatureAttestation(
         status="verified" if not unique else "blocked",
         release_file=str(release),
+        release_sha256=release_sha256,
         signer_fingerprint=fingerprint,
         release_date=release_date,
         valid_until=valid_until,
