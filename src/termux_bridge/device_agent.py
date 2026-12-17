@@ -26,6 +26,16 @@ from .relay import MAX_FRAME_BYTES, RelayProtocolError, decode_request
 from .replay_ledger import DurableReplayLedger
 
 
+_SESSION_START = "bridge.terminal.session.start"
+_SESSION_LIST = "bridge.terminal.session.list"
+_SESSION_CLOSE = "bridge.terminal.session.close"
+_SESSION_OWNED_OPERATIONS = {
+    "bridge.terminal.session.write",
+    "bridge.terminal.session.read",
+    _SESSION_CLOSE,
+}
+
+
 class DeviceAgentError(RuntimeError):
     """The device polling agent could not safely complete an operation."""
 
@@ -135,6 +145,55 @@ class DevicePollingAgent:
         self.replay_ledger = replay_ledger
         self.transport = transport
         self._clock = clock
+        # PTY sessions are process-local, so this ownership map has the same
+        # lifetime as the sessions managed by this device-agent process.
+        self._session_owners: dict[str, str] = {}
+        self._session_lock = threading.RLock()
+
+    def _dispatch_tool(self, client_id: str, tool: str,
+                       arguments: dict[str, Any]) -> dict[str, Any]:
+        """Enforce per-client ownership for remote persistent terminal sessions."""
+        if tool == _SESSION_START:
+            result = self.core.call_tool(tool, arguments)
+            data = result.get("data") if isinstance(result, dict) else None
+            session_id = data.get("session_id") if isinstance(data, dict) else None
+            if (isinstance(result, dict) and result.get("ok") is True
+                    and isinstance(session_id, str) and session_id):
+                with self._session_lock:
+                    self._session_owners[session_id] = client_id
+            return result
+
+        if tool in _SESSION_OWNED_OPERATIONS:
+            session_id = arguments.get("session_id")
+            if not isinstance(session_id, str) or not session_id:
+                return {"ok": False, "error": {"code": "session_not_owned"}}
+            with self._session_lock:
+                if self._session_owners.get(session_id) != client_id:
+                    return {"ok": False, "error": {"code": "session_not_owned"}}
+                result = self.core.call_tool(tool, arguments)
+                if (tool == _SESSION_CLOSE and isinstance(result, dict)
+                        and result.get("ok") is True):
+                    self._session_owners.pop(session_id, None)
+                return result
+
+        if tool == _SESSION_LIST:
+            result = self.core.call_tool(tool, arguments)
+            if not isinstance(result, dict) or result.get("ok") is not True:
+                return result
+            data = result.get("data")
+            sessions = data.get("sessions") if isinstance(data, dict) else None
+            if not isinstance(sessions, list):
+                return {"ok": False, "error": {"code": "session_list_invalid"}}
+            with self._session_lock:
+                visible = [
+                    item for item in sessions
+                    if isinstance(item, dict)
+                    and isinstance(item.get("session_id"), str)
+                    and self._session_owners.get(item["session_id"]) == client_id
+                ]
+            return {**result, "data": {**data, "sessions": visible}}
+
+        return self.core.call_tool(tool, arguments)
 
     def _signed_proof(self, purpose: str, body: dict[str, Any]) -> str:
         message = purpose.encode("ascii") + b"\n" + _canonical_json(body)
@@ -190,8 +249,16 @@ class DevicePollingAgent:
             status = "rejected"
         else:
             try:
-                result = self.core.call_tool(request.tool, request.arguments)
-                status = "completed"
+                result = self._dispatch_tool(
+                    request.client_id, request.tool, request.arguments
+                )
+                status = (
+                    "rejected"
+                    if isinstance(result, dict)
+                    and isinstance(result.get("error"), dict)
+                    and result["error"].get("code") == "session_not_owned"
+                    else "completed"
+                )
             except CoreError as exc:
                 result = {"ok": False, "error": {"code": exc.code, "message": exc.message}}
                 status = "completed"
