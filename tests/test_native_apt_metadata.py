@@ -2,8 +2,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from termux_bridge.native_apt_metadata import CommandResult, resolve_native_apt_metadata
+from termux_bridge.native_apt_metadata import (
+    CommandResult, _native_command_environment, _run, resolve_native_apt_metadata,
+)
 
 
 class NativeAptMetadataTests(unittest.TestCase):
@@ -20,7 +23,7 @@ class NativeAptMetadataTests(unittest.TestCase):
 
     def run_factory(self, *, config=None, policy=None, simulation=None):
         responses = {
-            "apt-config": config or CommandResult(0, 'Acquire::AllowInsecureRepositories "false";\n'),
+            "apt-config": config or CommandResult(0, 'Acquire::AllowInsecureRepositories "false";\\n'),
             "apt-cache": policy or CommandResult(0, """git:
   Installed: (none)
   Candidate: 2.50.0
@@ -58,7 +61,7 @@ After this operation, 4096 B of additional disk space will be used.
 
     def test_insecure_apt_configuration_blocks_metadata(self):
         result = self.resolve(config=CommandResult(
-            0, 'Acquire::AllowInsecureRepositories "true";\n'
+            0, 'Acquire::AllowInsecureRepositories "true";\\n'
         ))
         self.assertIn("apt_insecure_repository_option_enabled", result.blockers)
         self.assertFalse(result.approval_eligible)
@@ -73,7 +76,7 @@ After this operation, 4096 B of additional disk space will be used.
         self.assertIn("apt_metadata_stale", result.blockers)
 
     def test_missing_candidate_or_origin_blocks(self):
-        result = self.resolve(policy=CommandResult(0, "git:\n  Candidate: (none)\n"))
+        result = self.resolve(policy=CommandResult(0, "git:\\n  Candidate: (none)\\n"))
         self.assertIn("candidate_or_repository_origin_unresolved", result.blockers)
 
     def test_failed_simulation_blocks_dependency_and_storage_claims(self):
@@ -83,7 +86,7 @@ After this operation, 4096 B of additional disk space will be used.
         self.assertIn("apt_dependency_simulation_failed", result.blockers)
 
     def test_missing_size_lines_blocks_estimates(self):
-        result = self.resolve(simulation=CommandResult(0, "Inst git (2.50.0 stable)\n"))
+        result = self.resolve(simulation=CommandResult(0, "Inst git (2.50.0 stable)\\n"))
         self.assertIn("storage_or_download_estimate_unavailable", result.blockers)
 
     def test_insufficient_storage_is_reported(self):
@@ -119,6 +122,30 @@ After this operation, 4096 B of additional disk space will be used.
 
     def test_plan_digest_is_deterministic(self):
         self.assertEqual(self.resolve().plan_digest, self.resolve().plan_digest)
+
+    def test_command_environment_excludes_ambient_execution_overrides(self):
+        with patch.dict("os.environ", {
+            "PREFIX": "/data/data/com.termux/files/usr",
+            "PATH": "/tmp/attacker",
+            "LD_PRELOAD": "/tmp/evil.so",
+            "APT_CONFIG": "/tmp/evil.conf",
+            "PYTHONPATH": "/tmp/evil",
+            "TERMUX_VERSION": "0.119",
+        }, clear=True):
+            env = _native_command_environment()
+        self.assertEqual(env["PATH"], "/data/data/com.termux/files/usr/bin:/system/bin:/system/xbin")
+        self.assertNotIn("LD_PRELOAD", env)
+        self.assertNotIn("APT_CONFIG", env)
+        self.assertNotIn("PYTHONPATH", env)
+
+    def test_run_uses_sanitized_environment_and_fixed_working_directory(self):
+        with patch("termux_bridge.native_apt_metadata.subprocess.run") as mocked:
+            mocked.return_value = SimpleNamespace(returncode=0, stdout="ok", stderr="")
+            _run(["apt-config", "dump"])
+        kwargs = mocked.call_args.kwargs
+        self.assertEqual(kwargs["cwd"], "/")
+        self.assertNotIn("LD_PRELOAD", kwargs["env"])
+        self.assertNotIn("APT_CONFIG", kwargs["env"])
 
 
 if __name__ == "__main__":

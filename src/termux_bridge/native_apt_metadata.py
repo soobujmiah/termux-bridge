@@ -3,8 +3,8 @@
 Uses only apt-config dump, apt-cache policy, and apt-get simulation. It never
 refreshes indexes, downloads archives, invokes pkg install, or changes packages.
 Because the APT cache does not expose portable cryptographic provenance to this
-process, results remain approval-ineligible until a future signed-index attestor
-can bind the exact Release/InRelease verification evidence to this plan.
+process, results remain approval-ineligible until signed index evidence is bound
+to every package in the complete dependency solution.
 """
 from __future__ import annotations
 
@@ -17,16 +17,17 @@ import subprocess
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable, Mapping, Sequence
+from typing import Callable, Sequence
 
 
 _PACKAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9+_.:-]{0,127}$")
-_POLICY_CANDIDATE = re.compile(r"^\s*Candidate:\s*(\S+)", re.MULTILINE)
-_POLICY_ORIGIN = re.compile(r"^\s*\d+\s+(https?://\S+)", re.MULTILINE)
-_INST = re.compile(r"^Inst\s+(\S+)\s+\((\S+)(?:\s+([^)]*))?\)", re.MULTILINE)
-_SIZE = r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*(B|kB|MB|GB|KiB|MiB|GiB)"
-_NEED_GET = re.compile(r"Need to get\s+" + _SIZE + r"\s+of archives?\.", re.IGNORECASE)
-_AFTER = re.compile(r"After this operation,\s+" + _SIZE + r"\s+of additional disk space will be used\.", re.IGNORECASE)
+_POLICY_CANDIDATE = re.compile(r"^\\s*Candidate:\\s*(\\S+)", re.MULTILINE)
+_POLICY_ORIGIN = re.compile(r"^\\s*\\d+\\s+(https?://\\S+)", re.MULTILINE)
+_INST = re.compile(r"^Inst\\s+(\\S+)\\s+\\((\\S+)(?:\\s+([^)]*))?\\)", re.MULTILINE)
+_SIZE = r"([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*(B|kB|MB|GB|KiB|MiB|GiB)"
+_NEED_GET = re.compile(r"Need to get\\s+" + _SIZE + r"\\s+of archives?\\.", re.IGNORECASE)
+_AFTER = re.compile(r"After this operation,\\s+" + _SIZE + r"\\s+of additional disk space will be used\\.", re.IGNORECASE)
+
 
 def _bytes(match: re.Match[str] | None) -> int | None:
     if match is None:
@@ -36,7 +37,8 @@ def _bytes(match: re.Match[str] | None) -> int | None:
     multiplier = {"b": 1, "kb": 1000, "mb": 1000**2, "gb": 1000**3, "kib": 1024, "mib": 1024**2, "gib": 1024**3}[unit]
     return int(amount * multiplier)
 
-_CONFIG_TRUE = re.compile(r'^\s*(?:Acquire::AllowInsecureRepositories|Acquire::AllowDowngradeToInsecureRepositories|APT::Get::AllowUnauthenticated)\s+"?(?:true|1)"?\s*;', re.IGNORECASE)
+
+_CONFIG_TRUE = re.compile(r'^\\s*(?:Acquire::AllowInsecureRepositories|Acquire::AllowDowngradeToInsecureRepositories|APT::Get::AllowUnauthenticated)\\s+"?(?:true|1)"?\\s*;', re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -79,12 +81,28 @@ class NativeMetadataResult:
         return result
 
 
+def _native_command_environment() -> dict[str, str]:
+    """Build a minimal Termux command environment; do not inherit loader/APT overrides."""
+    prefix = os.environ.get("PREFIX", "/data/data/com.termux/files/usr")
+    if not os.path.isabs(prefix) or ":" in prefix or "\\x00" in prefix:
+        raise RuntimeError("unsafe_native_termux_prefix")
+    return {
+        "PATH": f"{prefix}/bin:/system/bin:/system/xbin",
+        "PREFIX": prefix,
+        "TERMUX_VERSION": os.environ.get("TERMUX_VERSION", ""),
+        "LANG": "C",
+        "LC_ALL": "C",
+    }
+
+
 def _run(argv: Sequence[str], *, timeout: float = 12.0) -> CommandResult:
+    if not argv or not isinstance(argv[0], str) or "/" in argv[0]:
+        raise ValueError("apt_metadata_command_must_be_a_bare_executable")
     try:
         result = subprocess.run(
             list(argv), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-            timeout=timeout, check=False, env=os.environ.copy(),
+            timeout=timeout, check=False, env=_native_command_environment(), cwd="/",
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError("apt_metadata_command_unavailable_or_timed_out") from exc
@@ -95,12 +113,10 @@ def _parse_policy(text: str, requested: Sequence[str]) -> tuple[list[ResolvedPac
     resolved: list[ResolvedPackage] = []
     origins: set[str] = set()
     missing: list[str] = []
-    # apt-cache policy accepts multiple packages and emits one package block
-    # beginning with '<name>:'; parse each block independently.
-    blocks = re.split(r"(?m)^(?=[A-Za-z0-9][A-Za-z0-9+_.:-]*:\s*$)", text)
+    blocks = re.split(r"(?m)^(?=[A-Za-z0-9][A-Za-z0-9+_.:-]*:\\s*$)", text)
     by_name: dict[str, str] = {}
     for block in blocks:
-        first = re.match(r"(?m)^([A-Za-z0-9][A-Za-z0-9+_.:-]*):\s*$", block)
+        first = re.match(r"(?m)^([A-Za-z0-9][A-Za-z0-9+_.:-]*):\\s*$", block)
         if first:
             by_name[first.group(1)] = block
     for name in requested:
@@ -110,8 +126,6 @@ def _parse_policy(text: str, requested: Sequence[str]) -> tuple[list[ResolvedPac
             missing.append(name)
             continue
         version = candidate_match.group(1)
-        # Associate origins only with the candidate version stanza, not every
-        # configured repository shown by policy.
         version_pos = block.find(version)
         tail = block[version_pos:] if version_pos >= 0 else ""
         origin_match = _POLICY_ORIGIN.search(tail)
@@ -226,9 +240,6 @@ def resolve_native_apt_metadata(
     if free_bytes is not None and additional_bytes is not None and free_bytes < additional_bytes:
         blockers.append("insufficient_available_storage")
 
-    # APT's cached index age and secure configuration are observable, but this
-    # process cannot independently attest which signed Release file authenticated
-    # every cached index. Keep the final trust gate closed until that exists.
     blockers.append("cryptographic_repository_provenance_not_attested")
     body = {
         "schema_version": "1.0.0",
