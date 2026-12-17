@@ -69,6 +69,7 @@
 - [ ] Runtime capability discovery across Native Termux and Ternux-managed environments beyond the current read-only snapshots.
 - [ ] Versioned Ternux compatibility fixtures and contract tests; isolate release-specific changes to adapters.
 - [ ] Explicit Native-vs-Ternux guest environment selection and documented guest execution; Ternux remains the mandatory computing base, while additional guests/extensions remain optional.
+- [ ] Ternux guest execution is blocked until upstream exposes a tested no-shared-storage mode; current `tx distro exec` implicitly binds `/sdcard` when available, conflicting with Bridge's default-deny policy.
 - [ ] Generic dependency discovery and resolver across Native Termux and Ternux-managed targets (not a hard-coded Blender/Rust catalogue).
 - [ ] Installation plans with package source, version, target environment, dependencies, storage/download estimates, privileges and side effects.
 - [ ] Immutable approval binding between the reviewed plan and the executed install.

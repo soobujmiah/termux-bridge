@@ -16,37 +16,88 @@ class FakeRunner:
 
 
 def _snapshot(name, schema="1.0.0", **extra):
-    payload = {"schema_version": schema, "command": f"manager.{name}", "status": "ok"}
+    payload = {
+        "schema_version": schema,
+        "command": f"manager.{name}",
+        "status": "available" if name == "status" else "ok",
+        "timestamp": "2026-12-17T17:00:00Z",
+    }
     if name == "status":
-        payload.update({"guest_manager_available": True, "installed_guest_count": 1,
-                        "running_desktops": [], "management_mode": "direct-cli"})
+        payload.update({
+            "runtime": "termux",
+            "management_mode": "direct-cli",
+            "guest_manager_available": True,
+            "installed_guest_count": 1,
+            "running_desktops": [],
+            "version": "3.1.0",
+        })
     elif name == "guests":
-        payload.update({"count": 1, "guests": [{"name": "debian", "state": "installed",
-                        "desktop_profile": True, "display": 1, "qualification": "device-qualified"}]})
+        payload.update({
+            "count": 1,
+            "guests": [{
+                "name": "debian", "state": "installed",
+                "desktop_profile": True, "display": 1,
+                "qualification": "device-qualified",
+            }],
+        })
     elif name == "displays":
-        payload.update({"count": 1, "native_display": 0, "native_server_running": False,
-                        "native_socket_present": False, "guests": [{
-                            "name": "debian", "current_display": 1, "target_display": 1,
-                            "running": False, "target_conflict": False, "migration_required": False,
-                        }], "migration_preview": {"status": "preview-only", "ready_to_execute": False}})
+        payload.update({
+            "native_display": 0,
+            "native_socket_present": False,
+            "native_lock_present": False,
+            "native_server_running": False,
+            "native_occupied": False,
+            "count": 1,
+            "guests": [{
+                "name": "debian",
+                "current_display": 1,
+                "target_display": 1,
+                "registry_display": 1,
+                "registry_lifecycle": "STOPPED",
+                "running": False,
+                "target_socket_present": False,
+                "target_lock_present": False,
+                "target_server_running": False,
+                "target_conflict": False,
+                "migration_required": False,
+                "target_owner": None,
+                "target_owner_kind": "unoccupied",
+                "migration_action": "keep",
+                "migration_blockers": [],
+            }],
+            "migration_preview": {
+                "status": "preview-only",
+                "executor_implemented": True,
+                "ready_to_execute": False,
+                "plan_id": "sha256:" + "a" * 64,
+            },
+        })
     payload.update(extra)
     import json
     return json.dumps(payload)
 
 
-def _results(*, display_status="ok", display_stdout=None, boot_status="ok", boot_stdout="[INFO]  Manager service autostart is disabled.", schema="1.0.0"):
+def _results(*, display_status="ok", display_stdout=None, boot_status="ok",
+             boot_stdout="[INFO] Manager service autostart is disabled.",
+             capabilities_stdout=None):
     return [
         CommandResult(("tx", "--version"), "ok", 0, "ternux v3.1.0"),
         CommandResult(("tx", "manager", "status", "--json"), "ok", 0, _snapshot("status")),
         CommandResult(("tx", "manager", "guests", "--json"), "ok", 0, _snapshot("guests")),
-        CommandResult(("tx", "manager", "displays", "--json"), display_status, 0 if display_status == "ok" else 1,
+        CommandResult(("tx", "manager", "displays", "--json"), display_status,
+                      0 if display_status == "ok" else 1,
                       display_stdout if display_stdout is not None else _snapshot("displays", "1.3.0")),
         CommandResult(("tx", "manager", "capabilities"), "ok", 0,
-                      "manager.adb  │ Read-only ADB diagnostic\nmanager.boot │ Termux:Boot status\nmanager.start │ Start service"),
+                      capabilities_stdout or
+                      "manager.adb  │ Read-only ADB diagnostic\n"
+                      "manager.capabilities │ List operations\n"
+                      "manager.displays │ Read-only displays\n"
+                      "manager.guests │ Read-only guests\n"
+                      "manager.status │ Read-only status\n"
+                      "manager.start │ Start service"),
         CommandResult(("tx", "manager", "boot", "status"), boot_status,
                       0 if boot_status == "ok" else 1, boot_stdout),
     ]
-
 
 class TernuxTests(unittest.TestCase):
     def test_schema_version_is_required(self):
@@ -78,7 +129,19 @@ class TernuxTests(unittest.TestCase):
         self.assertEqual(runner.calls[-2], ("tx", "manager", "capabilities"))
         self.assertEqual(runner.calls[-1], ("tx", "manager", "boot", "status"))
         self.assertEqual(warnings, [])
-        self.assertTrue(all(cap.status.value == "available" for cap in caps))
+        self.assertTrue(all(
+            cap.status.value == "available" for cap in caps
+            if cap.capability_id != "ternux.guest_execution"
+        ))
+        base = next(cap for cap in caps if cap.capability_id == "ternux.base_foundation")
+        self.assertEqual(base.status.value, "available")
+        self.assertFalse(base.details["full_base_profile_verified"])
+        self.assertEqual(base.details["required_toolset_status"], "unverified")
+        execution = next(cap for cap in caps if cap.capability_id == "ternux.guest_execution")
+        self.assertEqual(execution.status.value, "unavailable")
+        self.assertEqual(
+            execution.details["reason"], "shared_storage_default_deny_contract_missing"
+        )
         self.assertEqual(env.details["snapshots"]["guests"]["guests"][0]["name"], "debian")
         display = next(cap for cap in caps if cap.capability_id == "ternux.displays")
         self.assertFalse(display.details["health_verified"])
@@ -97,6 +160,66 @@ class TernuxTests(unittest.TestCase):
         guests = next(cap for cap in caps if cap.capability_id == "ternux.guests")
         self.assertEqual(guests.status.value, "unverified")
         self.assertIn("ternux_guests_unsupported_schema_version", warnings)
+
+    @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
+    def test_empty_guest_manager_is_valid_but_mandatory_base_is_degraded(self, _which):
+        results = _results()
+        status = {
+            "schema_version": "1.0.0", "command": "manager.status",
+            "status": "available", "timestamp": "2026-12-17T17:00:00Z",
+            "version": "3.1.0", "runtime": "termux", "management_mode": "direct-cli",
+            "guest_manager_available": False, "installed_guest_count": None,
+            "running_desktops": [],
+        }
+        guests = {
+            "schema_version": "1.0.0", "command": "manager.guests",
+            "status": "ok", "timestamp": "2026-12-17T17:00:00Z",
+            "count": 0, "guests": [],
+        }
+        import json
+        results[1] = CommandResult(("tx", "manager", "status", "--json"), "ok", 0, json.dumps(status))
+        results[2] = CommandResult(("tx", "manager", "guests", "--json"), "ok", 0, json.dumps(guests))
+        _env, caps, _probes, warnings = TernuxAdapter(FakeRunner(results)).inspect()
+        status_cap = next(cap for cap in caps if cap.capability_id == "ternux.status")
+        base = next(cap for cap in caps if cap.capability_id == "ternux.base_foundation")
+        self.assertEqual(status_cap.status.value, "available")
+        self.assertEqual(base.status.value, "degraded")
+        self.assertIn("guest_manager_unavailable", base.details["blockers"])
+
+    @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
+    def test_status_and_guest_count_mismatch_does_not_claim_base(self, _which):
+        results = _results()
+        import json
+        payload = json.loads(_snapshot("status"))
+        payload["installed_guest_count"] = 2
+        results[1] = CommandResult(("tx", "manager", "status", "--json"), "ok", 0, json.dumps(payload))
+        _env, caps, _probes, _warnings = TernuxAdapter(FakeRunner(results)).inspect()
+        base = next(cap for cap in caps if cap.capability_id == "ternux.base_foundation")
+        self.assertEqual(base.status.value, "unverified")
+        self.assertIn("guest_inventory_count_mismatch", base.details["blockers"])
+
+    @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
+    def test_invalid_guest_cross_fields_fail_schema_validation(self, _which):
+        results = _results()
+        import json
+        payload = json.loads(_snapshot("guests"))
+        payload["guests"][0]["desktop_profile"] = False
+        results[2] = CommandResult(("tx", "manager", "guests", "--json"), "ok", 0, json.dumps(payload))
+        _env, caps, _probes, warnings = TernuxAdapter(FakeRunner(results)).inspect()
+        guests = next(cap for cap in caps if cap.capability_id == "ternux.guests")
+        self.assertEqual(guests.status.value, "unverified")
+        self.assertIn("ternux_guests_guest_non_desktop_fields_inconsistent", warnings)
+
+    @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
+    def test_incomplete_required_manager_operations_are_unverified(self, _which):
+        results = _results(capabilities_stdout="manager.status │ Status\nmanager.start │ Start")
+        _env, caps, _probes, warnings = TernuxAdapter(FakeRunner(results)).inspect()
+        operations = next(cap for cap in caps if cap.capability_id == "ternux.manager_operations")
+        base = next(cap for cap in caps if cap.capability_id == "ternux.base_foundation")
+        self.assertEqual(operations.status.value, "unverified")
+        self.assertEqual(base.status.value, "unverified")
+        self.assertIn("ternux_manager_required_read_only_operations_missing", warnings)
+
 
     @patch("termux_bridge.ternux.shutil.which", return_value="/usr/bin/tx")
     def test_invalid_schema_is_unverified_not_available(self, _which):

@@ -1,6 +1,7 @@
 """Read-only adapter for the documented Ternux v3 manager contract."""
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import shutil
@@ -28,48 +29,154 @@ def _parse_json_payload(stdout: str) -> tuple[dict[str, Any] | None, str | None]
     if not isinstance(value, dict):
         return None, "json_root_not_object"
     schema_version = value.get("schema_version")
-    if isinstance(schema_version, bool) or not isinstance(schema_version, (str, int)):
+    if not isinstance(schema_version, str):
         return None, "schema_version_missing"
     return value, None
 
 
+def _valid_timestamp(value: Any) -> bool:
+    if not isinstance(value, str) or not value:
+        return False
+    try:
+        parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return parsed.tzinfo is not None
+
+
+def _valid_name(value: Any) -> bool:
+    return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value))
+
+
+def _integer(value: Any, minimum: int, maximum: int | None = None) -> bool:
+    return type(value) is int and value >= minimum and (maximum is None or value <= maximum)
+
+
 def _validate_payload(name: str, payload: dict[str, Any], expected: str) -> str | None:
-    version = str(payload["schema_version"])
-    if version != expected:
+    if payload.get("schema_version") != expected:
         return "unsupported_schema_version"
     if payload.get("command") != f"manager.{name}":
         return "command_identity_mismatch"
-    if not isinstance(payload.get("status"), str):
-        return "status_missing"
-    if name == "status":
-        if not isinstance(payload.get("guest_manager_available"), bool):
-            return "guest_manager_availability_missing"
-        if not isinstance(payload.get("installed_guest_count"), int):
-            return "installed_guest_count_missing"
-        if not isinstance(payload.get("running_desktops"), list):
-            return "running_desktops_missing"
-    elif name == "guests":
-        guests = payload.get("guests")
-        if not isinstance(guests, list) or not isinstance(payload.get("count"), int):
-            return "guest_inventory_missing"
-        for guest in guests:
-            if not isinstance(guest, dict) or not isinstance(guest.get("name"), str):
-                return "guest_entry_invalid"
-            if not isinstance(guest.get("state"), str):
-                return "guest_state_missing"
-    elif name == "displays":
-        guests = payload.get("guests")
-        if not isinstance(guests, list) or not isinstance(payload.get("count"), int):
-            return "display_inventory_missing"
-        for guest in guests:
-            if not isinstance(guest, dict) or not isinstance(guest.get("name"), str):
-                return "display_entry_invalid"
-            for field in ("current_display", "target_display", "running",
-                          "target_conflict", "migration_required"):
-                if field not in guest:
-                    return f"display_field_missing_{field}"
-    return None
+    if not _valid_timestamp(payload.get("timestamp")):
+        return "timestamp_missing_or_invalid"
 
+    if name == "status":
+        if payload.get("status") != "available":
+            return "manager_status_not_available"
+        if payload.get("runtime") != "termux":
+            return "manager_runtime_mismatch"
+        if payload.get("management_mode") != "direct-cli":
+            return "manager_mode_unsupported"
+        available = payload.get("guest_manager_available")
+        count = payload.get("installed_guest_count")
+        if not isinstance(available, bool):
+            return "guest_manager_availability_missing"
+        if available and not _integer(count, 0):
+            return "installed_guest_count_invalid"
+        if not available and count is not None:
+            return "installed_guest_count_must_be_null"
+        running = payload.get("running_desktops")
+        if not isinstance(running, list) or any(not _valid_name(item) for item in running):
+            return "running_desktops_invalid"
+        if len(set(running)) != len(running):
+            return "running_desktops_duplicated"
+
+    elif name == "guests":
+        if payload.get("status") != "ok":
+            return "guest_inventory_status_invalid"
+        guests = payload.get("guests")
+        count = payload.get("count")
+        if not isinstance(guests, list) or not _integer(count, 0) or count != len(guests):
+            return "guest_inventory_count_mismatch"
+        for guest in guests:
+            if not isinstance(guest, dict) or not _valid_name(guest.get("name")):
+                return "guest_entry_invalid"
+            if guest.get("state") != "installed":
+                return "guest_state_invalid"
+            desktop = guest.get("desktop_profile")
+            display = guest.get("display")
+            qualification = guest.get("qualification")
+            if not isinstance(desktop, bool):
+                return "guest_desktop_profile_invalid"
+            if display is not None and not _integer(display, 0, 99):
+                return "guest_display_invalid"
+            if qualification not in {"device-qualified", "not-device-qualified", "no-desktop-profile"}:
+                return "guest_qualification_invalid"
+            if desktop and (not _integer(display, 0, 99) or qualification == "no-desktop-profile"):
+                return "guest_desktop_fields_inconsistent"
+            if not desktop and (display is not None or qualification != "no-desktop-profile"):
+                return "guest_non_desktop_fields_inconsistent"
+
+    elif name == "displays":
+        if payload.get("status") != "ok":
+            return "display_inventory_status_invalid"
+        if payload.get("native_display") != 0 or type(payload.get("native_display")) is not int:
+            return "native_display_invalid"
+        for field in ("native_socket_present", "native_lock_present",
+                      "native_server_running", "native_occupied"):
+            if not isinstance(payload.get(field), bool):
+                return f"{field}_invalid"
+        guests = payload.get("guests")
+        count = payload.get("count")
+        if not isinstance(guests, list) or not _integer(count, 0) or count != len(guests):
+            return "display_inventory_count_mismatch"
+        lifecycle_values = {
+            "unregistered", "STOPPED", "STARTING", "READY", "STOPPING",
+            "FAILED", "RECOVERING", "invalid",
+        }
+        owner_kinds = {
+            "active-guest-assignment", "reserved-native-slot", "unidentified", "unoccupied",
+        }
+        actions = {"initialize", "keep", "move"}
+        blockers_allowed = {
+            "active-session", "other-active-session", "target-conflict",
+            "invalid-registry", "registry-mismatch", "lifecycle-not-stopped",
+        }
+        for guest in guests:
+            if not isinstance(guest, dict) or not _valid_name(guest.get("name")):
+                return "display_guest_entry_invalid"
+            current = guest.get("current_display")
+            registry = guest.get("registry_display")
+            if current is not None and not _integer(current, 0, 99):
+                return "current_display_invalid"
+            if not _integer(guest.get("target_display"), 1, 99):
+                return "target_display_invalid"
+            if registry is not None and not _integer(registry, 0, 99):
+                return "registry_display_invalid"
+            if guest.get("registry_lifecycle") not in lifecycle_values:
+                return "registry_lifecycle_invalid"
+            for field in ("running", "target_socket_present", "target_lock_present",
+                          "target_server_running", "target_conflict", "migration_required"):
+                if not isinstance(guest.get(field), bool):
+                    return f"{field}_invalid"
+            owner = guest.get("target_owner")
+            if owner is not None and not _valid_name(owner):
+                return "target_owner_invalid"
+            if guest.get("target_owner_kind") not in owner_kinds:
+                return "target_owner_kind_invalid"
+            if guest.get("migration_action") not in actions:
+                return "migration_action_invalid"
+            blockers = guest.get("migration_blockers")
+            if (not isinstance(blockers, list)
+                    or any(item not in blockers_allowed for item in blockers)
+                    or len(set(blockers)) != len(blockers)):
+                return "migration_blockers_invalid"
+
+        preview = payload.get("migration_preview")
+        if not isinstance(preview, dict):
+            return "migration_preview_missing"
+        if preview.get("status") != "preview-only":
+            return "migration_preview_status_invalid"
+        if preview.get("executor_implemented") is not True:
+            return "migration_preview_executor_flag_invalid"
+        if not isinstance(preview.get("ready_to_execute"), bool):
+            return "migration_preview_readiness_invalid"
+        if not isinstance(preview.get("plan_id"), str) or not re.fullmatch(
+            r"sha256:[a-f0-9]{64}", preview["plan_id"]
+        ):
+            return "migration_preview_plan_id_invalid"
+
+    return None
 
 class TernuxAdapter:
     """Queries only documented read-only Ternux v3 manager interfaces."""
@@ -187,11 +294,21 @@ class TernuxAdapter:
                 r"(?m)^\s*(manager\.[a-z][a-z0-9_.-]*)\s*(?:│|$)",
                 result.stdout,
             )))
+            required_read_only = {
+                "manager.status", "manager.guests", "manager.displays", "manager.capabilities"
+            }
+            missing_operations = sorted(required_read_only - set(operation_names))
+            operations_ok = not missing_operations
+            if missing_operations:
+                warnings.append("ternux_manager_required_read_only_operations_missing")
             capabilities.append(Capability(
                 "ternux.manager_operations", "native",
-                CapabilityStatus.AVAILABLE if operation_names else CapabilityStatus.UNVERIFIED,
-                "Read-only human-readable operation registry from tx manager capabilities.",
-                {"operations": operation_names, "lifecycle_mutated": False},
+                CapabilityStatus.AVAILABLE if operations_ok else CapabilityStatus.UNVERIFIED,
+                ("Observed the required read-only Ternux manager operations."
+                 if operations_ok else
+                 "The manager operation registry is incomplete; the supported contract is unverified."),
+                {"operations": operation_names, "missing_required_operations": missing_operations,
+                 "lifecycle_mutated": False},
             ))
         else:
             warnings.append(f"ternux_capabilities_probe_{result.status}")
@@ -227,6 +344,74 @@ class TernuxAdapter:
                  "error": boot_result.error, "returncode": boot_result.returncode,
                  "lifecycle_mutated": False},
             ))
+
+        status_payload = environment_details["snapshots"].get("status")
+        guests_payload = environment_details["snapshots"].get("guests")
+        operations_capability = next(
+            (item for item in capabilities if item.capability_id == "ternux.manager_operations"),
+            None,
+        )
+        base_status = CapabilityStatus.UNVERIFIED
+        base_evidence = "The mandatory Ternux computing base could not be fully established."
+        installed_count = None
+        guest_names: list[str] = []
+        base_blockers: list[str] = []
+        if isinstance(status_payload, dict) and isinstance(guests_payload, dict):
+            installed_count = status_payload.get("installed_guest_count")
+            guest_names = [
+                item["name"] for item in guests_payload.get("guests", [])
+                if isinstance(item, dict) and isinstance(item.get("name"), str)
+            ]
+            if status_payload.get("guest_manager_available") is not True:
+                base_status = CapabilityStatus.DEGRADED
+                base_blockers.append("guest_manager_unavailable")
+            elif not isinstance(installed_count, int) or installed_count < 1:
+                base_status = CapabilityStatus.DEGRADED
+                base_blockers.append("no_installed_guest_observed")
+            elif installed_count != len(guest_names):
+                base_status = CapabilityStatus.UNVERIFIED
+                base_blockers.append("guest_inventory_count_mismatch")
+            elif operations_capability is None or operations_capability.status != CapabilityStatus.AVAILABLE:
+                base_status = CapabilityStatus.UNVERIFIED
+                base_blockers.append("required_manager_operations_unverified")
+            else:
+                base_status = CapabilityStatus.AVAILABLE
+                base_evidence = (
+                    "Ternux manager, required read-only operations, and at least one installed guest are observed. "
+                    "This does not prove the full required toolset or device qualification."
+                )
+        else:
+            base_blockers.append("validated_status_and_guest_snapshots_required")
+
+        capabilities.append(Capability(
+            "ternux.base_foundation", "native", base_status, base_evidence,
+            {
+                "required_by_product": True,
+                "manager_ready": isinstance(status_payload, dict),
+                "guest_manager_available": (
+                    status_payload.get("guest_manager_available")
+                    if isinstance(status_payload, dict) else None
+                ),
+                "installed_guest_count": installed_count,
+                "observed_guest_names": guest_names,
+                "full_base_profile_verified": False,
+                "required_toolset_status": "unverified",
+                "guest_execution_supported": False,
+                "shared_storage_isolation_supported": False,
+                "blockers": base_blockers,
+                "lifecycle_mutated": False,
+            },
+        ))
+        capabilities.append(Capability(
+            "ternux.guest_execution", "native", CapabilityStatus.UNAVAILABLE,
+            "Guest command execution is withheld until Ternux exposes a public no-shared-storage execution option; the current tx distro exec path mounts /sdcard when it is available.",
+            {
+                "execution_supported": False,
+                "reason": "shared_storage_default_deny_contract_missing",
+                "required_upstream_contract": "tx distro exec with explicit no-shared-storage mode",
+                "lifecycle_mutated": False,
+            },
+        ))
 
         env_status = "detected" if version else "degraded"
         return Environment("ternux", "ternux", env_status, environment_details), capabilities, probes, warnings
