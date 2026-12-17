@@ -86,7 +86,7 @@ class NativeSessionManagerTests(unittest.TestCase):
             self.assertTrue(read_started.wait(timeout=1))
             time.sleep(0.05)
             started = time.monotonic()
-            manager.write(session.session_id, "printf 'same-session-wakeup\\n'\\n")
+            manager.write(session.session_id, "printf 'same-session-wakeup\\n'\n")
             elapsed = time.monotonic() - started
             reader.join(timeout=1.2)
             self.assertFalse(reader.is_alive(), "read did not wake after same-session input")
@@ -109,7 +109,7 @@ class NativeSessionManagerTests(unittest.TestCase):
             self.assertTrue(read_started.wait(timeout=1))
             time.sleep(0.05)
             started = time.monotonic()
-            manager.write(other.session_id, "printf 'other-session-wakeup\\n'\\n")
+            manager.write(other.session_id, "printf 'other-session-wakeup\\n'\n")
             self.assertLess(time.monotonic() - started, 0.4)
             started = time.monotonic()
             manager.close(other.session_id)
