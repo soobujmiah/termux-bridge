@@ -1,0 +1,86 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from termux_bridge.jobs import (
+    InvalidJobTransition,
+    JobNotFound,
+    JobState,
+    JobStore,
+)
+
+
+class JobStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.db = Path(self.temp.name) / "state" / "jobs.sqlite3"
+        self.store = JobStore(self.db, max_log_bytes_per_job=12)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_job_survives_store_recreation(self):
+        job = self.store.create(owner_id="owner-a", environment="native", action="install")
+        reopened = JobStore(self.db).get(job.job_id, owner_id="owner-a")
+        self.assertEqual(reopened.state, JobState.QUEUED.value)
+        self.assertEqual(reopened.environment, "native")
+
+    def test_owner_scoping_hides_other_owners_jobs(self):
+        job = self.store.create(owner_id="owner-a", environment="native", action="build")
+        with self.assertRaises(JobNotFound):
+            self.store.get(job.job_id, owner_id="owner-b")
+
+    def test_approval_reference_is_immutable(self):
+        job = self.store.create(
+            owner_id="owner-a", environment="native", action="install",
+            state=JobState.AWAITING_APPROVAL, approval_ref="plan:abc",
+        )
+        with self.assertRaises(InvalidJobTransition):
+            self.store.transition(
+                job.job_id, owner_id="owner-a", state=JobState.QUEUED,
+                approval_ref="plan:changed",
+            )
+
+    def test_valid_lifecycle_and_result(self):
+        job = self.store.create(owner_id="owner-a", environment="guest:debian", action="build")
+        job = self.store.transition(job.job_id, owner_id="owner-a", state=JobState.RUNNING)
+        job = self.store.transition(job.job_id, owner_id="owner-a", state=JobState.VERIFYING)
+        job = self.store.transition(
+            job.job_id, owner_id="owner-a", state=JobState.SUCCEEDED,
+            exit_code=0, result={"artifact_count": 2},
+        )
+        self.assertEqual(job.state, "succeeded")
+        self.assertEqual(job.to_dict()["result"], {"artifact_count": 2})
+
+    def test_terminal_state_cannot_be_reopened(self):
+        job = self.store.create(owner_id="owner-a", environment="native", action="test")
+        self.store.transition(job.job_id, owner_id="owner-a", state=JobState.CANCELLED)
+        with self.assertRaises(InvalidJobTransition):
+            self.store.transition(job.job_id, owner_id="owner-a", state=JobState.RUNNING)
+
+    def test_logs_are_bounded_and_owner_scoped(self):
+        job = self.store.create(owner_id="owner-a", environment="native", action="render")
+        self.assertEqual(self.store.append_log(
+            job.job_id, owner_id="owner-a", stream="stdout", content="abcdefghijklmnop"
+        ), 12)
+        logs = self.store.logs(job.job_id, owner_id="owner-a")
+        self.assertEqual("".join(x["content"] for x in logs), "abcdefghijkl")
+        with self.assertRaises(JobNotFound):
+            self.store.logs(job.job_id, owner_id="owner-b")
+
+    def test_parent_job_must_belong_to_same_owner(self):
+        parent = self.store.create(owner_id="owner-a", environment="native", action="parent")
+        child = self.store.create(
+            owner_id="owner-a", environment="guest:debian", action="dependency",
+            parent_job_id=parent.job_id,
+        )
+        self.assertEqual(child.parent_job_id, parent.job_id)
+        with self.assertRaises(JobNotFound):
+            self.store.create(
+                owner_id="owner-b", environment="native", action="child",
+                parent_job_id=parent.job_id,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
