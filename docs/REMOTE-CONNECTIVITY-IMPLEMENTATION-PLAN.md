@@ -1,6 +1,6 @@
 # Remote Connectivity Implementation Plan
 
-**Status:** Design selected; no network service is implemented or exposed.
+**Status:** Core remote-connectivity components are implemented on the Phase 2 feature branch: outbound HTTPS device polling agent, signed device proofs, durable SQLite relay queue, durable device replay ledger, local client grants, OAuth JWT resource verifier, and Streamable HTTP MCP gateway. No public service is deployed or production-ready; external IdP/CIMD/PKCE configuration, OpenAI mTLS verification, Android validation, owner pairing/approval UX, and independent security review remain open.
 
 ## Target topology
 
@@ -72,12 +72,12 @@ Owner-enabled Native Termux terminal / PTY sessions
 
 ## Release sequence
 
-1. **Local runtime hardening:** PTY/session quotas, process ownership, output backpressure, clean shutdown and Android PTY validation.
+1. **Local runtime hardening:** PTY/session quotas, per-client session ownership (follow-up PR #3), output backpressure, clean shutdown and Android PTY validation.
 2. **Device identity helper:** Android Keystore-backed key generation/signing and an auditable Termux bridge interface.
 3. **Pairing protocol:** owner-local approval UI/CLI, scoped grants, expiry, revoke and unlink.
-4. **Relay service:** durable database, outbound polling, signatures, replay defence, rate limits and fault tests.
-5. **MCP gateway:** OAuth 2.1, tool security metadata, Streamable HTTP, OpenAI client identity verification.
-6. **Security verification:** adversarial tests and independent review; no remote Full Access before passing.
+4. **Relay service:** implemented durable database, outbound polling, signatures, replay defence, rate limits and unit tests; still requires deployment hardening, operational monitoring, multi-node HA/outbox design and fault testing.
+5. **MCP gateway:** Streamable HTTP and JWT resource-server verification are implemented; external OAuth 2.1 authorization-server integration, per-tool security metadata review and OpenAI client mTLS identity verification remain open.
+6. **Security verification:** complete adversarial tests and independent review; no remote Full Access before passing.
 7. **ChatGPT acceptance:** eligible web test first; Android app surface tested independently. Directory submission follows only after stable public HTTPS deployment and policy review.
 
 ## Platform integration constraints
