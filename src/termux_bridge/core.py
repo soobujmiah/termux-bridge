@@ -6,7 +6,7 @@ from typing import Any
 
 from .discovery import discover
 from .job_executor import NativeJobExecutor
-from .jobs import JobNotFound, JobStore
+from .jobs import JobNotFound
 from .native_terminal import NativeTerminalExecutor
 from .sessions import NativeSessionManager
 from .policy import (
