@@ -58,9 +58,9 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 
 Record the exact Python version and test summary. A host CI pass is not a substitute for this on-device run.
 
-## 3.1 Owner-reported first device evidence (2026-12-17)
+## 3.1 Owner-reported first device evidence (2026-12-17; pre-merge snapshot)
 
-The owner ran the preflight and base unit suite on the Native Termux host and shared the output in the project conversation.
+The owner ran the preflight and base unit suite on the Native Termux host and shared the output in the project conversation. This evidence predates the final PR #1–#6 merge into `main`; it is not acceptance evidence for the merged revision.
 
 Environment:
 - Android 16 / API 36; ABI `arm64-v8a`.
@@ -144,7 +144,7 @@ The following are later acceptance gates and are not covered by this script:
 6. Run a harmless read-only end-to-end request before enabling any terminal scope.
 7. Obtain separate explicit approval before enabling Native Full Access or remote terminal scopes.
 
-The Android test plan must keep Native Termux as the required host. Debian PRoot/Ternux remains optional and must not be started or modified by this acceptance runbook.
+The Android test plan keeps Native Termux as the required Android host and the current supported Ternux base installation as the mandatory computing foundation. Bridge must detect and reuse the existing Ternux base; it must not create a reduced Bridge-specific base or duplicate Ternux package, guest, desktop, display, or GPU management. Additional guest distributions, GUI/display components, GPU paths, and NPU/HTP extensions remain optional and capability-gated. This acceptance runbook is read-only: it must not install, start, stop, restart, or otherwise modify Ternux or any guest.
 
 ## 6. Evidence to share
 
