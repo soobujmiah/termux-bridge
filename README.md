@@ -68,6 +68,7 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md), [Plugin 
 - [Plugin distribution and release](docs/PLUGIN-DISTRIBUTION.md)
 - [Privacy baseline](docs/PRIVACY.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Android / Native Termux acceptance runbook](docs/ANDROID-ACCEPTANCE.md)
 - [ADR 0001: boundaries and trust](docs/adr/0001-boundaries-and-trust.md)
 - [ADR 0002: ChatGPT-first universal architecture](docs/adr/0002-chatgpt-first-universal-architecture.md)
 - [ADR 0003: plugin release and owner testing](docs/adr/0003-plugin-release-and-owner-testing.md)
