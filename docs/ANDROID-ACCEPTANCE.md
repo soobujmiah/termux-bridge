@@ -2,7 +2,7 @@
 
 **Purpose:** collect the first real-device evidence for Termux Bridge without changing device state.
 
-**Status:** Runbook and read-only preflight script are prepared. No Android device run has been performed by CI or by this repository change.
+**Status:** Read-only preflight and the base unit suite have been executed by the owner on a Redmi Turbo 4 Pro / Native Termux environment. Hardware-backed key provisioning, PTY acceptance, and remote connectivity remain unverified.
 
 ## Safety boundary
 
@@ -57,6 +57,29 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
 Record the exact Python version and test summary. A host CI pass is not a substitute for this on-device run.
+
+## 3.1 Owner-reported first device evidence (2026-12-17)
+
+The owner ran the preflight and base unit suite on the Native Termux host and shared the output in the project conversation.
+
+Environment:
+- Android 16 / API 36; ABI `arm64-v8a`.
+- Native Termux detected; Ternux CLI/environment also detected.
+- Python 3.14.10.
+- `termux-keystore` and `termux-bridge` commands were present.
+- Bridge version 0.1.0.
+- Native process, development-tools, and Termux capabilities reported available.
+- Ternux capabilities (guests/displays) remain unverified.
+- Configured alias `termux-bridge-device-v1` reported `available=false`; no key was created.
+
+Unit test command:
+```sh
+python -m unittest discover -s tests -v
+```
+
+Owner-reported result: **169 tests passed, 6 skipped, 0 failures** in 4.496 seconds. The six skips were optional MCP SDK-dependent tests because the optional SDK was not installed in that environment. This is real-device execution evidence for the base Python suite, not evidence of Android Keystore signing, PTY behavior under Android lifecycle conditions, MCP SDK interoperability on-device, pairing, or remote connectivity.
+
+The preflight and tests did not create a key, change permissions, enable Full Access, start/restart services, contact a relay, or reboot the device.
 
 ## 4. Device identity gate — do not initialize automatically
 
