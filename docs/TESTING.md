@@ -15,7 +15,7 @@
 
 ## Current CI evidence
 
-GitHub Actions run #407 ([run details](https://github.com/soobujmiah/termux-bridge/actions/runs/49920371349)) completed successfully on the Phase 2 head commit. The Python 3.11, 3.12, and 3.13 jobs each passed 165 unit tests after compiling `src` and `tests`. The dedicated job installed the pinned `mcp==1.30.0` extra and passed the real MCP SDK integration suite. Follow-up run #408 ([run details](https://github.com/soobujmiah/termux-bridge/actions/runs/50030331408)) passed the same matrix and MCP integration after adding remote PTY session ownership tests. These results validate Ubuntu CI only; they do not validate Android/Termux behavior, Android Keystore, MCP Inspector, OAuth provider configuration, or ChatGPT product compatibility.
+GitHub Actions run #407 ([run details](https://github.com/soobujmiah/termux-bridge/actions/runs/49920371349)) completed successfully on the Phase 2 head commit. The Python 3.11, 3.12, and 3.13 jobs each passed 165 unit tests after compiling `src` and `tests`. The dedicated job installed the pinned `mcp==1.30.0` extra and passed the real MCP SDK integration suite. Follow-up run #408 ([run details](https://github.com/soobujmiah/termux-bridge/actions/runs/50030331408)) passed 167 unit tests on each Python 3.11, 3.12, and 3.13 job (six optional tests skipped in each matrix job) plus all three MCP SDK integration tests after adding remote PTY session ownership tests. These results validate Ubuntu CI only; they do not validate Android/Termux behavior, Android Keystore, MCP Inspector, OAuth provider configuration, or ChatGPT product compatibility.
 
 ## Acceptance tiers
 
