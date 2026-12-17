@@ -147,22 +147,27 @@ class NativeJobExecutor:
 
     @staticmethod
     def _terminate(process: subprocess.Popen[bytes]) -> None:
-        if process.poll() is not None:
-            return
-        try:
-            if os.name == "posix":
-                os.killpg(process.pid, signal.SIGTERM)
-            else:
-                process.terminate()
-            process.wait(timeout=1.0)
-        except (ProcessLookupError, subprocess.TimeoutExpired):
+        # The process group belongs to this job. Kill remaining descendants
+        # even when the shell leader exits promptly after receiving SIGTERM.
+        if os.name == "posix":
             try:
-                if os.name == "posix":
-                    os.killpg(process.pid, signal.SIGKILL)
-                else:
-                    process.kill()
+                os.killpg(process.pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
+            try:
+                process.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
+                pass
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        elif process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
+                process.kill()
         try:
             process.wait(timeout=1.0)
         except subprocess.TimeoutExpired:
@@ -194,4 +199,4 @@ class NativeJobExecutor:
                 event.set()
             threads = list(self._threads.values())
         for thread in threads:
-            thread.join(timeout=2.0)
+            thread.join(timeout=3.0)
