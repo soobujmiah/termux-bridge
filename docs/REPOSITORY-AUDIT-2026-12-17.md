@@ -1,5 +1,7 @@
 # Repository Audit — 2026-12-17
 
+> **Historical pre-merge snapshot.** This document records the repository state before PRs #1–#6 were merged into `main`. For the current merged baseline, see [Post-merge audit — 2026-12-17](POST-MERGE-AUDIT-2026-12-17.md).
+
 **Scope:** Full tracked repository inventory, current development branch, PR #6/base relationship, core implementation, job/replay/relay persistence, Native/Ternux discovery, MCP adapters, tests, CI workflow, security/privacy documentation, release and branch posture.
 
 **Audited revision:** `bcf3861c25f1b49ef363480a05648557ee4059d1`  

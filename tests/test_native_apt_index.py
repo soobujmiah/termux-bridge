@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from termux_bridge.native_apt_index import verify_release_index_hash
 
@@ -63,6 +64,35 @@ class ReleaseIndexAttestorTests(unittest.TestCase):
         self.assertEqual(result.actual_size, len(self.content))
         self.assertEqual(result.signer_fingerprint, self.fingerprint)
         self.assertTrue(result.release_sha256)
+
+    def test_release_swap_after_signature_verification_is_rejected(self):
+        def verify_then_swap(path, **_kwargs):
+            verified_digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            path.write_text(
+                path.read_text(encoding="utf-8").replace(
+                    "Origin: Termux", "Origin: Untrusted"
+                ),
+                encoding="utf-8",
+            )
+            return SimpleNamespace(
+                status="verified",
+                blockers=(),
+                release_sha256=verified_digest,
+                signer_fingerprint=self.fingerprint,
+            )
+
+        with patch(
+            "termux_bridge.native_apt_index.verify_inrelease_signature",
+            side_effect=verify_then_swap,
+        ):
+            result = self.verify()
+
+        self.assertEqual(result.status, "blocked")
+        self.assertIn(
+            "inrelease_changed_after_signature_verification", result.blockers
+        )
+        self.assertIsNone(result.expected_sha256)
+
 
     def test_signature_failure_blocks_index(self):
         result = self.verify(run=self.runner(returncode=1))

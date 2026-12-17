@@ -1,8 +1,8 @@
 # Roadmap
 
 **Product direction:** ChatGPT-first, provider-neutral execution core.
-**Current integration branch:** `feat/ternux-first-modular-install` (Draft PR #6).
-**Current state:** Native Termux bounded shell execution, persistent PTY sessions, durable tracked jobs, crash reconciliation, and read-only dependency-plan preview are implemented. Latest CI run #489 passed 210 unit tests on Python 3.11–3.14 and 3 MCP SDK integration tests. Real Android/Ternux guest execution acceptance remains pending.
+**Current integration baseline:** `main` — all six implementation/documentation PRs (#1–#6) are merged.
+**Current state:** Native Termux Core, bounded terminal/PTY and tracked jobs, device-initiated relay, OAuth-protected MCP gateway, owner-scoped grants, read-only Ternux v3 discovery, and blocked Native APT dependency preview are present. Main CI run #544 passed the Python 3.11–3.14 matrix and MCP SDK integration. Real Android, Ternux guest execution, production OAuth/mTLS, and ChatGPT-to-device acceptance remain pending.
 
 ## Phase 0 — Product and integration feasibility
 
@@ -16,7 +16,7 @@
 ## Phase 1 — Native Termux Core
 
 - [x] Python package skeleton and standard-library-only core.
-- [x] Read-only Native Termux detection and documented Ternux probes, including manager autostart status.
+- [x] Read-only Native Termux detection and documented Ternux v3 probes, including version/schema checks and manager autostart status.
 - [x] Structured capability report; unknown schemas remain unverified.
 - [x] Bounded discovery subprocess runner with process-group cleanup.
 - [x] Fail-closed policy preview and audit event helpers.
@@ -62,16 +62,17 @@
 
 ## Phase 4 — Ternux, dependencies and workload orchestration
 
-- [x] Add read-only Native Termux `pkg` detection and deterministic dependency-plan preview; unknown source/version/dependency/storage metadata blocks approval and execution.
+- [x] Add read-only Native Termux package detection and deterministic dependency-plan preview; it currently supports Native only and remains blocked because signed-index provenance is not wired into the plan digest.
 - [x] Reconcile relay interrupted-response schema, legacy SQLite migration, replay-claim retention, bounded recovery logging, and executor lock lifetime.
-- [ ] Stable public Ternux adapter contract and compatibility negotiation.
-- [ ] Runtime capability discovery across Native Termux and Ternux-managed environments.
+- [x] Initial read-only Ternux v3 adapter using documented manager interfaces, version/schema validation, and fail-closed unknown-schema handling.
+- [ ] Complete stable public Ternux adapter contract and compatibility negotiation with upstream fixtures.
+- [ ] Runtime capability discovery across Native Termux and Ternux-managed environments beyond the current read-only snapshots.
 - [ ] Versioned Ternux compatibility fixtures and contract tests; isolate release-specific changes to adapters.
-- [ ] Explicit Native-vs-guest environment selection and documented guest execution.
-- [ ] Generic dependency discovery and resolver for arbitrary tools/toolchains (not a hard-coded Blender/Rust catalogue).
+- [ ] Explicit Native-vs-Ternux guest environment selection and documented guest execution; Ternux remains the mandatory computing base, while additional guests/extensions remain optional.
+- [ ] Generic dependency discovery and resolver across Native Termux and Ternux-managed targets (not a hard-coded Blender/Rust catalogue).
 - [ ] Installation plans with package source, version, target environment, dependencies, storage/download estimates, privileges and side effects.
 - [ ] Immutable approval binding between the reviewed plan and the executed install.
-- [ ] Native and guest package-manager adapters with Ternux ownership preserved.
+- [ ] Native package adapter plus Ternux-owned guest package-manager delegation; Bridge must not duplicate Ternux lifecycle or package-management ownership.
 - [ ] Durable tracked jobs for installs, builds, tests and renders; progress, bounded logs, cancellation and recovery semantics.
 - [ ] Post-install verification (exit status, executable, version and smoke test) before resuming the parent task.
 - [ ] Verified GUI/GPU workload adapter; report headless alternatives where supported.
@@ -86,7 +87,7 @@
 - [x] Bounded relay envelope codec.
 - [x] In-memory relay broker prototype with bounded queues, leases and owner-gated grants.
 - [x] Device-identity architecture decision and Termux:API Android Keystore integration design.
-- [x] Durable device-side SQLite replay ledger primitive (not yet wired to the network agent).
+- [x] Durable device-side SQLite replay ledger integrated into the outbound polling agent; Android persistence/crash acceptance remains pending.
 - [x] Termux:API Android Keystore device identity adapter, P-256 signing, hardware-backing check, and local-only CLI (actual phone validation pending).
 - [x] OAuth JWT resource-server verifier and scope checks using an external authorization provider.
 - [x] Durable server-side client scopes bound to explicit device IDs; owner revocation.

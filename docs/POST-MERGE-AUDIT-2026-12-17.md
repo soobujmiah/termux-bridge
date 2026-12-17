@@ -1,0 +1,158 @@
+# Termux Bridge — Post-merge Repository Audit
+
+**Audit date:** 2026-12-17  
+**Audited baseline:** `main` commit `34807e4b4cc311828d568da3dd98b0da8b430f42`  
+**Validation:** [Main CI run #544](https://github.com/soobujmiah/termux-bridge/actions/runs/50114197665) — success, Python 3.11–3.14 matrix plus MCP SDK stdio integration.  
+**Scope:** all merged PRs #1–#6, tracked repository inventory, Core, policy, Native execution, Ternux discovery, jobs/sessions, APT planning, relay, OAuth/MCP gateway, tests, CI, documentation, release posture.
+
+## 1. Executive result
+
+All six implementation/documentation PRs (#1–#6) have been merged in dependency order. The executable product is now present on the default `main` branch; a fresh clone of `main` contains the Python package, tests, workflow, scripts and project documentation.
+
+This is an integration milestone, **not a production or device-acceptance milestone**. CI passes on Ubuntu. The repository still lacks verified Ternux guest command execution, a trusted Android owner-confirmation UI, an executable package-install workflow, production OAuth/CIMD/mTLS configuration, and a real ChatGPT-to-device end-to-end acceptance run.
+
+The accepted product boundary is Ternux-first: Native Termux is the required Android host/control plane; the current supported Ternux base is the mandatory computing foundation; additional guest distributions, GUI/display, GPU and NPU/HTP capabilities are optional and must be discovered/qualified independently. Bridge must reuse Ternux's public interfaces and must not duplicate its package, guest, desktop, display or GPU lifecycle management.
+
+## 2. Merge and repository state
+
+### PR integration
+
+| PR | Change | Final result |
+|---|---|---|
+| #1 | Phase 1 Native Termux Core | Merged into `main` |
+| #2 | Phase 2 PTY, relay and OAuth MCP gateway | Merged into Phase 1, then included in `main` |
+| #3 | Remote session ownership isolation | Merged into Phase 2, then included in `main` |
+| #4 | Phase 2 documentation/readiness audit | Merged into Phase 2, then included in `main` |
+| #5 | Android preflight and acceptance runbook | Merged into session-ownership branch, then included in `main` |
+| #6 | Ternux-first baseline, adaptive discovery and dependency planning | Merged into session-ownership branch, then included in `main` |
+
+All six are closed as merged. The final main merge commit is `34807e4b4cc311828d568da3dd98b0da8b430f42`.
+
+### Inventory and governance
+
+- `main` contains 116 tracked files at the audited baseline: 36 Python source modules and 33 test files, plus documentation, packaging, scripts and CI.
+- The repository has no `LICENSE` file and no published GitHub Releases.
+- All listed branches report `protected=false`; no branch protection is enforced. Require passing checks and protect `main` before accepting future direct changes.
+- Dependabot is configured, but code scanning, secret scanning and dependency-alert inventory could not be independently verified through the available repository interface. This is not evidence that the alert count is zero.
+- One new open PR exists: [#7 — bump MCP SDK 1.30.0 to 2.3.0](https://github.com/soobujmiah/termux-bridge/pull/7). Its CI run #545 failed in the MCP stdio integration job because MCP 2.3.0 removed `mcp.server.fastmcp` (renamed to `MCPServer`) and the current adapter still imports the v1 API; all four unit-test matrix jobs passed. Keep #7 unmerged until the SDK v2 migration is implemented and the complete integration suite passes.
+
+## 3. CI and validation evidence
+
+Main CI run #544 passed on the final merge commit. The workflow:
+- compiles `src` and `tests`;
+- validates `scripts/android-preflight.sh` shell syntax;
+- runs unit tests on Python 3.11, 3.12, 3.13 and 3.14;
+- installs the pinned MCP SDK extra and tests real MCP stdio interoperability.
+
+This does not prove Android PTY behavior, Android Keystore signing, Ternux guest execution, production TLS/OAuth configuration, OpenAI client identity verification, or ChatGPT product compatibility.
+
+The Android runbook contains an owner-reported earlier run (169 passed, 6 optional SDK tests skipped) on Android 16 / Native Termux / Python 3.14.10. That evidence predates the final merge and must not be represented as acceptance of the current main revision.
+
+## 4. Architecture and implementation status
+
+### Implemented foundations
+
+- Provider-neutral Core and read-only environment/capability discovery.
+- Native Termux bounded shell execution behind a device-local Full Access grant.
+- Persistent Native Termux PTY sessions with limits and remote per-client session ownership checks.
+- SQLite-backed tracked jobs, bounded logs, cancellation and conservative restart reconciliation.
+- Local MCP stdio adapter and SDK integration test.
+- Device-initiated HTTPS relay agent, signed device proofs, durable relay queue and replay ledger.
+- OAuth JWT resource-server verification and Streamable HTTP MCP gateway.
+- Durable local client grants, device registration/revocation, relay rate limits and request expiry.
+- Read-only Ternux v3 discovery through documented `tx` manager interfaces, with version/schema validation and unknown-schema fail-closed behavior.
+- Read-only Native APT metadata preview, source/index parsing primitives, InRelease signature verifier, Release SHA256 index verifier, and an immutable approval persistence primitive.
+
+### P0 — Ternux-first product contract is not yet enforced by runtime
+
+The documentation now correctly states that the current supported Ternux base is mandatory and additional guests/GUI/GPU/NPU capabilities are optional. The implementation does not yet enforce the complete onboarding contract:
+- the current Ternux base is discovered read-only, but Bridge does not yet provision/reuse/verify the required base through a complete owner-approved onboarding flow;
+- `TernuxAdapter` currently performs read-only discovery only; it does not execute guest commands or delegate package operations;
+- Core job execution, PTY sessions and dependency-plan schema currently target `native` only;
+- there is no complete explicit Native-vs-Ternux guest workload routing contract or post-install task resumption.
+
+Do not describe guest execution or mandatory-base onboarding as implemented. Next product work must begin with the documented Ternux public contract and versioned fixtures, then add a separate guest execution adapter that preserves Ternux ownership. Native Termux remains the host/control plane; do not replace Ternux's current base with a smaller Bridge-specific shell.
+
+### P1 — Broad Native Full Access boundary
+
+The Native Full Access switch enables arbitrary shell commands under the Termux app UID's accessible permissions. It is not root and not an Android sandbox escape, but it is a broad trust grant: arbitrary shell can perform operations equivalent to structured delete, install, lifecycle or configuration tools. Keep it disabled by default. OAuth authentication and a remote client scope do not themselves constitute local owner approval. Do not silently enable it or expose it to untrusted clients.
+
+### P1 — Approval and audit are incomplete
+
+- The immutable approval persistence primitive exists, but it is not a production Android-local confirmation surface.
+- Approval issuance/consumption is not a complete end-to-end installation workflow.
+- The audit module provides event/redaction primitives; tamper-evident durable audit storage is not wired across execution and relay paths.
+- Heuristic secret redaction is not exhaustive.
+
+Do not represent the current approval reference field as a complete owner-approval system.
+
+### P1 — PTY contention and subprocess environment
+
+- `NativeSessionManager.read()` holds the manager-wide lock while waiting in `select()` (up to the configured wait). A slow read can block unrelated session writes, closes and lifecycle operations. Writes also hold the same lock while draining a non-blocking PTY descriptor; backpressure handling needs bounded readiness waits and dedicated concurrency tests.
+- Job and PTY subprocesses inherit the Bridge process environment (`env=None`). Review a minimal environment policy and explicit handling of required Termux variables before production remote execution; avoid accidentally forwarding unrelated credentials or service tokens.
+- Process-group cleanup does not provide full descendant containment. Resource quotas, detached-child handling, checkpoint/recovery and safe package-manager cancellation remain incomplete.
+
+### P1 — Remote production readiness
+
+- The relay and gateway are code prototypes, not a deployed production service.
+- OAuth code/PKCE and client identification are delegated to an external provider; the provider is not configured here.
+- OpenAI-managed MCP client mTLS identity verification is not implemented.
+- Pairing QR/local owner UX, key rotation and production revocation operations need completion and review.
+- Device-side signed proofs, local client grants and replay checks are present, but a harmless read-only end-to-end Android request has not been accepted on the merged main revision.
+- No public listener should be started on the phone. The device agent is outbound-only; hosted service deployment must retain TLS and secret-management controls.
+
+### P1 — Native APT provenance remains blocked
+
+The Native APT resolver simulates candidate versions/dependencies and observes download/storage estimates without mutating packages. The signed InRelease verifier and Release index-hash verifier are separate primitives; the dependency resolver does not yet bind the full active source → exact InRelease → signed Packages index → complete dependency solution chain into the canonical plan digest.
+
+Every plan therefore remains `approval_eligible=false` with `cryptographic_repository_provenance_not_attested`. There is no package installer. Do not remove this blocker, issue approval or install packages until:
+1. active source stanzas and index targets map unambiguously to exact repository metadata;
+2. the InRelease signature validates against an owner-approved Termux keyring and pinned fingerprint;
+3. the exact cached index bytes/size match the signed Release SHA256 row;
+4. every package in the complete simulated dependency solution is tied to that verified index/source;
+5. real Termux cache compression and filename semantics are validated on-device.
+
+The real device's approved keyring paths and signer fingerprints have not been supplied. Never guess or silently trust them.
+
+### P2 — Quality and release gaps
+
+Current CI has no enforced formatter/linter, static typing, coverage threshold, SAST, secret scan, or dependency vulnerability gate. No license has been selected, no release is published, and legal/security drafts still need owner/operator details and review. Main and all listed branches are unprotected.
+
+## 5. New finding fixed on the post-merge audit branch
+
+A second-pass review found a time-of-check/time-of-use gap in `native_apt_index.verify_release_index_hash()`: it verified the InRelease signature, then reopened the path and parsed the Release SHA256 rows without proving the second read contained the same bytes as the signed file. A concurrent file replacement could make the index verifier consume a different Release payload from the one that passed signature verification.
+
+The audit branch now:
+- reads the Release bytes used for parsing;
+- hashes those exact bytes;
+- requires equality with the digest returned by the signature verifier;
+- fails closed with `inrelease_changed_after_signature_verification` on mismatch;
+- adds a regression test that swaps the Release file after the verifier returns.
+
+This change is not yet in `main`; it is pending CI and review on the post-merge audit PR. Until it is merged, the dependency planner remains blocked and must not be used to authorize installation.
+
+## 6. Documentation reconciliation
+
+The post-merge audit branch also:
+- updates the roadmap to reflect PR #1–#6 merged and the Ternux-first baseline;
+- corrects the Android acceptance runbook, which previously called Ternux optional;
+- labels the owner-reported device run as pre-merge historical evidence;
+- updates README and testing documentation to cite main CI run #544;
+- marks the earlier repository audit documents as historical pre-merge snapshots.
+
+## 7. Recommended next implementation sequence
+
+1. Merge and validate the InRelease byte-binding TOCTOU fix after its CI passes.
+2. Define and test the stable Ternux public adapter contract; capture sanitized fixtures for supported schema versions.
+3. Implement explicit Native-host vs Ternux-managed guest routing and a read-only workload capability map. Ternux remains the required base; optional guests and GUI/GPU/NPU are separately selected.
+4. Implement a Ternux-owned guest command/package adapter; do not create a duplicate package/guest/display/GPU manager.
+5. Complete local Android owner confirmation and immutable approval binding before any package installation.
+6. Only then complete the Native/guest dependency provenance pipeline, tracked install jobs, cancellation and post-install verification.
+7. Fix PTY global-lock contention, write backpressure, subprocess environment policy and resource containment.
+8. Complete production OAuth/PKCE/CIMD/mTLS, owner pairing/revocation UX, and end-to-end device acceptance.
+9. Add quality/security CI gates, protect `main`, select a license and complete release/legal readiness.
+10. Review Dependabot PR #7 separately as an MCP SDK major upgrade.
+
+## 8. Explicit non-actions
+
+No device command was run, no Android key was created, no Full Access grant was enabled, no package was installed or removed, no Ternux/guest/service/display was started or restarted, no relay was deployed, no reboot occurred, and no shared-storage/SD-card scan was performed.

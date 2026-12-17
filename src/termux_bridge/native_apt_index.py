@@ -90,13 +90,27 @@ def verify_release_index_hash(
             blockers.append("inrelease_signature_not_verified")
 
     payload = None
-    if "inrelease_file_missing_or_symlink" not in blockers:
+    if signature is not None and signature.status == "verified":
         try:
-            payload = _release_payload(release.read_text(encoding="utf-8", errors="strict"))
+            # Parse only the exact bytes whose digest was checked by the
+            # signature verifier. Re-reading the path as text without this
+            # comparison would permit a file swap between signature and
+            # Release-hash parsing (TOCTOU).
+            release_bytes = release.read_bytes()
+            observed_release_sha256 = hashlib.sha256(release_bytes).hexdigest()
+            if observed_release_sha256 != signature.release_sha256:
+                blockers.append("inrelease_changed_after_signature_verification")
+            else:
+                payload = _release_payload(release_bytes.decode("utf-8", errors="strict"))
         except (OSError, UnicodeError):
             blockers.append("inrelease_content_unreadable")
-    if payload is None and "inrelease_content_unreadable" not in blockers:
-        blockers.append("inrelease_cleartext_payload_invalid")
+        if payload is None and not any(
+            item in blockers for item in (
+                "inrelease_content_unreadable",
+                "inrelease_changed_after_signature_verification",
+            )
+        ):
+            blockers.append("inrelease_cleartext_payload_invalid")
 
     rows: dict[str, tuple[str, int]] = {}
     if payload is not None:

@@ -163,7 +163,7 @@ See [ChatGPT integration reality](docs/CHATGPT-INTEGRATION-REALITY.md), [Plugin 
 
 ## Current implementation status
 
-This repository implements Native Termux bounded command execution, persistent PTY sessions, SQLite-backed tracked jobs with conservative restart reconciliation, local MCP stdio, read-only dependency-plan preview, policy primitives, device identity integration, and remote-connectivity prototypes. Latest CI run #489 passed 210 unit tests across Python 3.11–3.14 plus 3 MCP SDK integration tests. CI results are not equivalent to real Android or production acceptance.
+The merged `main` branch contains Native Termux bounded command execution, persistent PTY sessions, SQLite-backed tracked jobs with conservative restart reconciliation, local MCP stdio, read-only Native dependency-plan preview, policy primitives, device identity integration, a device-initiated relay, and an OAuth-protected MCP gateway. Main CI run #544 passed the Python 3.11–3.14 matrix and MCP SDK stdio integration. CI results are not equivalent to real Android, Ternux guest, or production acceptance.
 
 **Not yet implemented or accepted as production-ready:** trusted package metadata and complete dependency resolution, immutable owner approval and package installation, Ternux guest command execution, post-install verification and parent-task resumption, resource quotas/checkpointing, end-to-end ChatGPT-to-device production connectivity, production pairing/authorization review, comprehensive artifact handoff, and independent security review.
 
@@ -200,6 +200,7 @@ See [Roadmap](docs/ROADMAP.md) for phase status and evidence.
 - [Remote connectivity implementation plan](docs/REMOTE-CONNECTIVITY-IMPLEMENTATION-PLAN.md)
 - [Plugin distribution and release](docs/PLUGIN-DISTRIBUTION.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Post-merge repository audit — 2026-12-17](docs/POST-MERGE-AUDIT-2026-12-17.md)
 - [Historical implementation and readiness audit — 2026-12-17](docs/AUDIT-2026-12-17.md)
 - [Contributing](CONTRIBUTING.md)
 
