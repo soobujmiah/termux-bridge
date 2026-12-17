@@ -4,7 +4,7 @@
 
 **Audited revision:** `cacccf85eefaa4dae3107a5bdbb3669e25a18817`  
 **PR:** #6 — Draft, open, unmerged.  
-**Validation:** GitHub Actions run #499 passed 213 unit tests on Python 3.11–3.14 (6 skips per matrix) and 3 MCP SDK stdio integration tests. This is CI evidence only, not Android/device acceptance.
+**Validation:** GitHub Actions run #505 passed 222 unit tests on Python 3.11–3.14 (6 skips per matrix) and 3 MCP SDK stdio integration tests. This is CI evidence only, not Android/device acceptance.
 
 ## 1. Repository inventory and branch posture
 
@@ -52,7 +52,7 @@ The local Full Access grant intentionally enables arbitrary shell commands with 
 
 ### P2 — Dependency planning is only a preview
 
-The new planner confirms the Native Termux `pkg` executable, validates package identifiers and creates a stable digest. It does not inspect trusted repository metadata, resolve candidate versions or dependency trees, measure download/install sizes, or check free disk space. A device-local immutable approval primitive now exists, but it refuses plans whose `approval_eligible` flag is false. The current unverified preview therefore remains blocked from approval and execution. Guest planning/execution is not available until a documented Ternux execution adapter and contract tests exist.
+The new planner confirms the Native Termux `pkg` executable, validates package identifiers and creates a stable digest. It does not inspect trusted repository metadata, resolve candidate versions or dependency trees, measure download/install sizes, or check free disk space. A device-local immutable approval primitive now exists. It verifies the SHA-256 digest against the exact canonical plan payload, binds owner/device/environment/operation, requires an injected local confirmation callback, expires, and is consumed once through a separate append-only use record. It is not exposed through MCP. It refuses plans whose `approval_eligible` flag is false; the current unverified preview therefore remains blocked from approval and execution. Guest planning/execution is not available until a documented Ternux execution adapter and contract tests exist.
 
 The dependency-plan preview is now exposed through local stdio and the authenticated remote MCP gateway. Remote requests still require an explicit local client grant, active device pairing, relay scope and local Core capability. This is a read-only preview only; no package installation, approval or metadata resolution is exposed.
 
@@ -72,7 +72,7 @@ The Ternux adapter currently performs read-only v3 discovery. It does not yet pr
 
 ### P2 — Audit and approval gap
 
-The audit module currently provides redaction helpers and an event model; durable tamper-evident audit storage is not wired into the execution/relay path. Trusted owner approval UX and immutable plan-to-execution binding remain unimplemented. Do not describe the current `approval_ref` field as a complete approval system.
+The audit module currently provides redaction helpers and an event model; durable tamper-evident audit storage is not wired into the execution/relay path. The approval persistence primitive exists, but a production trusted local owner-confirmation UI and install-executor integration are still unimplemented. Do not describe the current `approval_ref` field as a complete approval system.
 
 ### P3 — Release and documentation readiness
 
