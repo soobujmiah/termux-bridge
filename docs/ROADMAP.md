@@ -42,7 +42,7 @@
 - [x] Persistent PTY/interactive terminal sessions (owner-gated, bounded, process-local).
 - [x] SQLite-backed durable job metadata foundation: owner-scoped records, parent links, immutable approval references, validated state transitions, and bounded logs (storage only; no process execution/recovery yet).
 - [ ] Optional owner-approved, job-scoped Termux Wake Lock acquire/release with strict ownership and cleanup.
-- [ ] Durable long-running job execution, cancellation and process ownership.
+- [x] Initial Native Termux tracked job execution with durable metadata, bounded logs, cancellation and process ownership (restart recovery and dependency resumption remain open).
 - [ ] Parent/child task dependency graph so a task can wait for installation and resume only after verification.
 - [ ] Structured filesystem read/write/delete tools across Termux userland.
 - [ ] Artifact collection and controlled retrieval.
