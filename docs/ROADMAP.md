@@ -62,6 +62,9 @@
 
 ## Phase 4 — Ternux, dependencies and workload orchestration
 
+- [x] Add read-only Native Termux `pkg` detection and deterministic dependency-plan preview; unknown source/version/dependency/storage metadata blocks approval and execution.
+
+
 - [ ] Stable public Ternux adapter contract and compatibility negotiation.
 - [ ] Runtime capability discovery across Native Termux and Ternux-managed environments.
 - [ ] Versioned Ternux compatibility fixtures and contract tests; isolate release-specific changes to adapters.
