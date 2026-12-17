@@ -25,7 +25,7 @@ Automatic compatibility with arbitrary breaking upstream changes cannot be guara
 
 ## Read-only discovery
 
-Use documented commands supported by the installed release: tx --version, tx --help, tx status, tx distro list, and documented JSON capability/guest/display snapshots. Treat these as examples only when confirmed by the installed CLI help and the current public Ternux documentation; do not assume every release supports every command. Validate schema versions and maintain fixtures. Commands with lifecycle or installation effects are mutating even if their names look administrative.
+Use documented commands supported by the installed release: tx --version, tx --help, and the v3 manager snapshots `tx manager status --json`, `tx manager guests --json`, and `tx manager displays --json`. The v3 `tx manager capabilities` operation is a human-readable registry (do not assume it accepts `--json`). The registry documents `tx manager boot status` as a read-only query for Ternux manager autostart state; enable/disable are mutating operations and require explicit owner approval. Companion apps such as Termux:Boot, Termux:API and Termux:Styling are Android packages, not necessarily CLI executables. Treat these as examples only when confirmed by the installed CLI help and the current public Ternux documentation; do not assume every release supports every command. Validate schema versions and maintain fixtures. Commands with lifecycle or installation effects are mutating even if their names look administrative.
 
 ## Capability model
 
