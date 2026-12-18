@@ -42,6 +42,23 @@ class TermuxDialogConfirmationTests(unittest.TestCase):
             self.assertEqual(kwargs["stdin"], subprocess.DEVNULL)
             self.assertEqual(kwargs["timeout"], 180.0)
 
+    def test_apostrophe_is_escaped_before_termux_shell_wrapper(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = self.make_binary(directory)
+            calls = []
+
+            def runner(argv, **kwargs):
+                calls.append(argv)
+                return subprocess.CompletedProcess(
+                    argv, 0, '{"code":0,"text":"yes"}', "",
+                )
+
+            confirm = TermuxDialogConfirmation(binary=binary, runner=runner)
+            self.assertTrue(confirm({"plan": {"argv": ["printf", "%s", "it's safe"]}}))
+            message = calls[0][-1]
+            self.assertNotIn("'", message)
+            self.assertIn(r"\\u0027", message)
+
     def test_no_cancel_malformed_and_nonzero_exit_are_denied(self):
         responses = [
             subprocess.CompletedProcess([], 0, '{"code":0,"text":"no"}', ""),
