@@ -232,7 +232,7 @@ class TernuxGuestExecutionAdapter:
             "argv": list(argv),
         }
         canonical = json.dumps(
-            plan, ensure_ascii=True, separators=(",", ":"), sort_keys=True,
+            plan, ensure_ascii=False, separators=(",", ":"), sort_keys=True,
         ).encode("utf-8")
         binding = ApprovalBinding(
             self.device_id, guest, argv, hashlib.sha256(canonical).hexdigest()
