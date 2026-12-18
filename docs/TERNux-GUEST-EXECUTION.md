@@ -33,11 +33,15 @@ single-use. It must reject expired, replayed, revoked, mismatched, or
 cross-device approvals. Remote OAuth scopes, client grants, Native Full Access,
 or a caller-supplied approval ID are not owner approval.
 
-The current repository does not yet have a production Android-local approval
-UI or a complete durable approval issuance/consumption flow. Therefore this
-adapter must remain unconnected and execution must remain unavailable until
-that prerequisite and tamper-evident audit integration are implemented and
-reviewed.
+The repository already contains an immutable SQLite ApprovalStore and an
+OwnerApprovalAuthority abstraction. This adapter now includes an
+ApprovalStoreConsumer that consumes the exact device/guest/argv digest under
+the `ternux-guest` / `execute` scope. A trusted local confirmation callback
+must still issue the approval; the repository does not yet have the production
+Android-local approval UI that supplies that callback. Tamper-evident audit
+persistence is also not yet wired. Therefore the adapter must remain
+unconnected and execution must remain unavailable until those prerequisites
+are implemented and reviewed.
 
 ## Non-goals and safety boundary
 
