@@ -1,7 +1,13 @@
+import hashlib
+import json
+import tempfile
 import unittest
+from pathlib import Path
+
+from termux_bridge.approvals import ApprovalStore, OwnerApprovalAuthority
 
 from termux_bridge.guest_execution import (
-    ApprovalBinding,
+    ApprovalStoreConsumer,
     GuestCommandResult,
     GuestExecutionError,
     TernuxGuestExecutionAdapter,
@@ -106,6 +112,41 @@ class GuestExecutionAdapterTests(unittest.TestCase):
              "printf", "%s", "hello"),
         )
         self.assertEqual(command.calls[0][1], 12.0)
+
+    def test_existing_durable_approval_store_consumes_exact_guest_plan_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = ApprovalStore(Path(directory) / "approvals.sqlite3", clock=lambda: 1000)
+            plan = {
+                "approval_eligible": True,
+                "device_id": "device-test-01",
+                "guest": "debian",
+                "argv": ["id"],
+            }
+            canonical = json.dumps(
+                plan, ensure_ascii=True, separators=(",", ":"), sort_keys=True,
+            ).encode("utf-8")
+            plan["plan_digest"] = hashlib.sha256(canonical).hexdigest()
+            authority = OwnerApprovalAuthority(
+                store, owner_id="owner-a", device_id="device-test-01",
+                confirm_locally=lambda prompt: True,
+            )
+            record = authority.issue(
+                environment="ternux-guest", operation="execute", plan=plan,
+            )
+            command = FakeCommandRunner()
+            adapter = self.make_adapter(
+                approval=ApprovalStoreConsumer(store, owner_id="owner-a"),
+                command=command,
+            )
+            first = adapter.execute(
+                guest="debian", command_argv=["id"], approval_id=record.approval_id,
+            )
+            self.assertEqual(first.status, "ok")
+            with self.assertRaisesRegex(GuestExecutionError, "owner_approval_required"):
+                adapter.execute(
+                    guest="debian", command_argv=["id"], approval_id=record.approval_id,
+                )
+            self.assertEqual(len(command.calls), 1)
 
     def test_approval_backend_failure_fails_closed(self):
         class BrokenApproval:
