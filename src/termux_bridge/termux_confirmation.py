@@ -64,7 +64,7 @@ class TermuxDialogConfirmation:
             # termux-dialog is a shell wrapper; its -i value must not contain
             # a literal single quote that could break the wrapper's quoting.
             # JSON's \\u0027 escape preserves the exact character for display.
-            message = message.replace("'", r"\\u0027")
+            message = message.replace("'", r"\u0027")
             if len(message) > self.max_prompt_chars:
                 return False
             result = self.runner(
