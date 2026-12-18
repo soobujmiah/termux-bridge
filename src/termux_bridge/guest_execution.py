@@ -101,14 +101,23 @@ class GuestCommandRunner:
         self.max_output_bytes = max_output_bytes
 
     def run(self, argv: Sequence[str], *, timeout_seconds: float) -> GuestCommandResult:
+        if isinstance(timeout_seconds, bool) or not isinstance(timeout_seconds, (int, float)):
+            raise ValueError("guest_timeout_invalid")
+        if not 0 < timeout_seconds <= 120:
+            raise ValueError("guest_timeout_out_of_range")
         args = tuple(argv)
         if not args or any(not isinstance(item, str) or not item or chr(0) in item for item in args):
             raise ValueError("guest_argv_invalid")
         try:
+            safe_environment = {
+                key: os.environ[key]
+                for key in ("PATH", "HOME", "PREFIX", "TMPDIR", "LANG", "LC_ALL", "TERM")
+                if key in os.environ
+            }
             process = subprocess.Popen(
                 args, shell=False, stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                close_fds=True, env=None,
+                close_fds=True, env=safe_environment,
                 start_new_session=(os.name == "posix"),
             )
         except FileNotFoundError:
