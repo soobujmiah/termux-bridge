@@ -33,15 +33,26 @@ single-use. It must reject expired, replayed, revoked, mismatched, or
 cross-device approvals. Remote OAuth scopes, client grants, Native Full Access,
 or a caller-supplied approval ID are not owner approval.
 
-The repository already contains an immutable SQLite ApprovalStore and an
-OwnerApprovalAuthority abstraction. This adapter now includes an
-ApprovalStoreConsumer that consumes the exact device/guest/argv digest under
-the `ternux-guest` / `execute` scope. A trusted local confirmation callback
-must still issue the approval; the repository does not yet have the production
-Android-local approval UI that supplies that callback. Tamper-evident audit
-persistence is also not yet wired. Therefore the adapter must remain
-unconnected and execution must remain unavailable until those prerequisites
-are implemented and reviewed.
+The repository contains an immutable SQLite ApprovalStore and an
+OwnerApprovalAuthority abstraction. ApprovalStoreConsumer consumes the exact
+device/guest/argv digest under the `ternux-guest` / `execute` scope. A trusted
+local confirmation callback must still issue the approval; the production
+Android-local approval UI that supplies that callback is not implemented.
+
+The adapter also requires an AuditRecorder. AuditStore provides a private
+SQLite append-only journal, credential redaction, and a SHA-256 hash chain.
+The adapter writes an authorization event before execution and a completion
+event afterward; it refuses to start if the pre-execution write fails. If the
+completion write fails after a command ran, the result reports
+`audit_complete=false` and `audit_completion_write_failed`. The hash chain is
+tamper-evident for modified/reordered interior records, not tamper-proof: a
+local attacker able to replace the database or truncate its tail can rewrite
+history. A protected external head anchor / Android Keystore integration is
+still required for stronger rollback resistance.
+
+Therefore the adapter remains unregistered and execution unavailable until
+the Android-local approval UI, protected audit-head anchoring, and final
+security review are complete.
 
 ## Non-goals and safety boundary
 
