@@ -265,7 +265,22 @@ class TernuxGuestExecutionAdapter:
         command = (
             "tx", "distro", "exec", guest, "--no-shared-storage", "--", *argv
         )
-        result = self.command_runner.run(command, timeout_seconds=float(timeout_seconds))
+        try:
+            result = self.command_runner.run(command, timeout_seconds=float(timeout_seconds))
+        except Exception as exc:
+            try:
+                self.audit_recorder.append(AuditEvent(
+                    **base_event, exit_status="runner_error",
+                    duration_ms=max(0, int((time.monotonic() - started) * 1000)),
+                    metadata={
+                        "guest": guest,
+                        "command_digest": binding.command_digest,
+                        "error_type": type(exc).__name__,
+                    },
+                ))
+            except Exception as audit_exc:
+                raise GuestExecutionError("execution_and_audit_failed") from audit_exc
+            raise GuestExecutionError("guest_command_runner_failed") from exc
         try:
             self.audit_recorder.append(AuditEvent(
                 **base_event, exit_status=result.status,
