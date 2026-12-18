@@ -190,6 +190,18 @@ class GuestExecutionAdapterTests(unittest.TestCase):
             )
         self.assertEqual(command.calls, [])
 
+    def test_audit_completion_failure_is_reported_after_command(self):
+        command = FakeCommandRunner()
+        adapter = self.make_adapter(
+            approval=FakeApproval(), command=command, audit=FakeAudit(fail_at=2),
+        )
+        result = adapter.execute(
+            guest="debian", command_argv=["id"], approval_id="approval_1234567890"
+        )
+        self.assertEqual(len(command.calls), 1)
+        self.assertFalse(result.audit_complete)
+        self.assertEqual(result.error, "audit_completion_write_failed")
+
     def test_approval_backend_failure_fails_closed(self):
         class BrokenApproval:
             def consume_once(self, approval_id, binding):
