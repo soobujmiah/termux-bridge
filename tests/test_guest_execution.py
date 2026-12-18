@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from termux_bridge.approvals import ApprovalStore, OwnerApprovalAuthority
+from termux_bridge.audit_store import AuditStore
 
 from termux_bridge.guest_execution import (
     ApprovalStoreConsumer,
@@ -44,6 +45,18 @@ class FakeApproval:
         return self.result
 
 
+class FakeAudit:
+    def __init__(self, fail_at=None):
+        self.fail_at = fail_at
+        self.records = []
+
+    def append(self, event):
+        if self.fail_at == len(self.records) + 1:
+            raise OSError("audit storage unavailable")
+        self.records.append(event)
+        return str(len(self.records))
+
+
 class FakeCommandRunner:
     def __init__(self):
         self.calls = []
@@ -54,12 +67,13 @@ class FakeCommandRunner:
 
 
 class GuestExecutionAdapterTests(unittest.TestCase):
-    def make_adapter(self, *, approval=None, capabilities=None, command=None):
+    def make_adapter(self, *, approval=None, capabilities=None, command=None, audit=None):
         return TernuxGuestExecutionAdapter(
             device_id="device-test-01",
             approval_consumer=approval,
             capability_runner=capabilities or FakeCapabilityRunner(),
             command_runner=command or FakeCommandRunner(),
+            audit_recorder=audit if audit is not None else FakeAudit(),
         )
 
     def test_default_approval_consumer_denies_execution(self):
@@ -134,9 +148,10 @@ class GuestExecutionAdapterTests(unittest.TestCase):
                 environment="ternux-guest", operation="execute", plan=plan,
             )
             command = FakeCommandRunner()
+            audit = AuditStore(Path(directory) / "audit.sqlite3")
             adapter = self.make_adapter(
                 approval=ApprovalStoreConsumer(store, owner_id="owner-a"),
-                command=command,
+                command=command, audit=audit,
             )
             first = adapter.execute(
                 guest="debian", command_argv=["id"], approval_id=record.approval_id,
@@ -147,6 +162,33 @@ class GuestExecutionAdapterTests(unittest.TestCase):
                     guest="debian", command_argv=["id"], approval_id=record.approval_id,
                 )
             self.assertEqual(len(command.calls), 1)
+            self.assertTrue(audit.verify())
+            self.assertEqual([item["event"]["exit_status"] for item in audit.events()], ["authorized", "ok"])
+
+    def test_missing_audit_backend_fails_closed_before_consuming_approval(self):
+        approval = FakeApproval()
+        command = FakeCommandRunner()
+        adapter = TernuxGuestExecutionAdapter(
+            device_id="device-test-01", approval_consumer=approval,
+            capability_runner=FakeCapabilityRunner(), command_runner=command,
+        )
+        with self.assertRaisesRegex(GuestExecutionError, "audit_backend_unavailable"):
+            adapter.execute(
+                guest="debian", command_argv=["id"], approval_id="approval_1234567890"
+            )
+        self.assertEqual(approval.calls, [])
+        self.assertEqual(command.calls, [])
+
+    def test_audit_write_failure_prevents_command_execution(self):
+        command = FakeCommandRunner()
+        adapter = self.make_adapter(
+            approval=FakeApproval(), command=command, audit=FakeAudit(fail_at=1),
+        )
+        with self.assertRaisesRegex(GuestExecutionError, "audit_write_failed_before_execution"):
+            adapter.execute(
+                guest="debian", command_argv=["id"], approval_id="approval_1234567890"
+            )
+        self.assertEqual(command.calls, [])
 
     def test_approval_backend_failure_fails_closed(self):
         class BrokenApproval:
