@@ -165,6 +165,35 @@ class GuestExecutionAdapterTests(unittest.TestCase):
             self.assertTrue(audit.verify())
             self.assertEqual([item["event"]["exit_status"] for item in audit.events()], ["authorized", "ok"])
 
+    def test_unicode_argv_matches_approval_store_canonicalization(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = ApprovalStore(Path(directory) / "approvals.sqlite3", clock=lambda: 1000)
+            plan = {
+                "approval_eligible": True,
+                "device_id": "device-test-01",
+                "guest": "debian",
+                "argv": ["printf", "%s", "বাংলা"],
+            }
+            canonical = json.dumps(
+                plan, ensure_ascii=False, separators=(",", ":"), sort_keys=True,
+            ).encode("utf-8")
+            plan["plan_digest"] = hashlib.sha256(canonical).hexdigest()
+            record = OwnerApprovalAuthority(
+                store, owner_id="owner-a", device_id="device-test-01",
+                confirm_locally=lambda prompt: True,
+            ).issue(environment="ternux-guest", operation="execute", plan=plan)
+            command = FakeCommandRunner()
+            adapter = self.make_adapter(
+                approval=ApprovalStoreConsumer(store, owner_id="owner-a"),
+                command=command,
+            )
+            result = adapter.execute(
+                guest="debian", command_argv=["printf", "%s", "বাংলা"],
+                approval_id=record.approval_id,
+            )
+            self.assertEqual(result.status, "ok")
+            self.assertEqual(command.calls[0][0][-3:], ("printf", "%s", "বাংলা"))
+
     def test_missing_audit_backend_fails_closed_before_consuming_approval(self):
         approval = FakeApproval()
         command = FakeCommandRunner()
