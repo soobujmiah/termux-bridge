@@ -35,6 +35,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     device_parser.add_argument("--server-url", required=True)
     device_parser.add_argument("--poll-interval", type=float, default=15.0)
+    subparsers.add_parser(
+        "approval-ui-test",
+        help="test the local Termux confirmation dialog; no command or approval is created",
+    )
     subparsers.add_parser("serve-mcp", help="run the optional local MCP stdio server")
     subparsers.add_parser("serve-relay", help="run the HTTPS relay API service")
     subparsers.add_parser(
@@ -53,6 +57,28 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "approval-ui-test":
+        from .termux_confirmation import TermuxDialogConfirmation
+        accepted = TermuxDialogConfirmation()({
+            "owner_id": "local-smoke-test",
+            "device_id": "not-bound",
+            "environment": "local",
+            "operation": "confirmation-ui-smoke-test",
+            "plan": {
+                "notice": (
+                    "UI test only. No command will run and no approval will be stored."
+                ),
+            },
+        })
+        if accepted:
+            print("Termux confirmation UI: PASS (no command was executed)")
+            return 0
+        print(
+            "Termux confirmation UI: DENIED or UNAVAILABLE "
+            "(no command was executed)",
+            file=sys.stderr,
+        )
+        return 1
     if args.command == "inspect":
         report = discover().to_dict()
         if args.json:
