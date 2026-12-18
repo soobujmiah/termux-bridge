@@ -87,6 +87,8 @@ class TermuxDialogConfirmation:
             if result.returncode != 0 or len(result.stdout or "") > 8192:
                 return False
             response = json.loads(result.stdout)
+            if not isinstance(response, dict):
+                return False
             return response.get("code") == 0 and response.get("text") == "yes"
         except (OSError, subprocess.SubprocessError, ValueError, TypeError, json.JSONDecodeError):
             return False
