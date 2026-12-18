@@ -20,9 +20,11 @@ The adapter requires all of the following for every invocation:
 4. The exact Ternux invocation:
    `tx distro exec NAME --no-shared-storage -- COMMAND [ARG ...]`.
 
-The command runner uses `shell=False`, starts an isolated POSIX process group,
-bounds stdout/stderr retention, and kills the process group on timeout or
-inherited-pipe cleanup. The adapter caps execution time at 120 seconds.
+The command runner uses `shell=False`, passes only a small environment allowlist
+(`PATH`, `HOME`, `PREFIX`, `TMPDIR`, locale and terminal settings), starts an
+isolated POSIX process group, bounds stdout/stderr retention, and kills the
+process group on timeout or inherited-pipe cleanup. The adapter caps execution
+time at 120 seconds.
 
 ## Approval backend requirement
 
