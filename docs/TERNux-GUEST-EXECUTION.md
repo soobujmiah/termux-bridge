@@ -38,8 +38,23 @@ or a caller-supplied approval ID are not owner approval.
 The repository contains an immutable SQLite ApprovalStore and an
 OwnerApprovalAuthority abstraction. ApprovalStoreConsumer consumes the exact
 device/guest/argv digest under the `ternux-guest` / `execute` scope. A trusted
-local confirmation callback must still issue the approval; the production
-Android-local approval UI that supplies that callback is not implemented.
+local confirmation callback must still issue the approval. The
+repository provides `TermuxDialogConfirmation`, which calls the native
+`termux-dialog confirm` UI and accepts only a successful JSON
+`code=0,text=yes` response. It rejects cancellation, malformed output,
+missing binaries, timeout, and process errors. The callback is not invoked by
+BridgeCore and has not yet been device-validated.
+
+After installing the updated Bridge package on the phone, run this harmless
+local smoke test to verify that the Android dialog appears and returns a
+valid response:
+
+```sh
+termux-bridge approval-ui-test
+```
+
+It only displays a confirmation dialog. It does not issue an approval, run a
+guest command, change settings, or access shared storage.
 
 The adapter also requires an AuditRecorder. AuditStore provides a private
 SQLite append-only journal, credential redaction, and a SHA-256 hash chain.
