@@ -13,6 +13,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
+from .approvals import ApprovalError, ApprovalStore
 from .runner import ReadOnlyCommandRunner, _BoundedPipeReader, _kill_process_group
 
 _FEATURE = "feature.guest_execution.no_shared_storage"
@@ -47,6 +48,30 @@ class DenyAllApprovalConsumer:
 
     def consume_once(self, approval_id: str, binding: ApprovalBinding) -> bool:
         return False
+
+class ApprovalStoreConsumer:
+    """Adapts the existing immutable SQLite approval store to guest commands."""
+
+    def __init__(self, store: ApprovalStore, *, owner_id: str):
+        if not isinstance(owner_id, str) or not owner_id.strip():
+            raise ValueError("approval_owner_id_invalid")
+        self.store = store
+        self.owner_id = owner_id
+
+    def consume_once(self, approval_id: str, binding: ApprovalBinding) -> bool:
+        try:
+            self.store.consume(
+                approval_id,
+                owner_id=self.owner_id,
+                device_id=binding.device_id,
+                environment="ternux-guest",
+                operation="execute",
+                plan_digest=binding.command_digest,
+                consumer="ternux-guest-execution",
+            )
+        except ApprovalError:
+            return False
+        return True
 
 
 @dataclass(frozen=True)
@@ -180,9 +205,14 @@ class TernuxGuestExecutionAdapter:
         if not self._feature_supported():
             raise GuestExecutionError("ternux_no_shared_storage_feature_unavailable")
 
+        plan = {
+            "approval_eligible": True,
+            "device_id": self.device_id,
+            "guest": guest,
+            "argv": list(argv),
+        }
         canonical = json.dumps(
-            {"device_id": self.device_id, "guest": guest, "argv": argv},
-            ensure_ascii=True, separators=(",", ":"), sort_keys=True,
+            plan, ensure_ascii=True, separators=(",", ":"), sort_keys=True,
         ).encode("utf-8")
         binding = ApprovalBinding(
             self.device_id, guest, argv, hashlib.sha256(canonical).hexdigest()
