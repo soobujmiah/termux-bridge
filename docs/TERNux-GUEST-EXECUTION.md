@@ -52,8 +52,9 @@ local attacker able to replace the database or truncate its tail can rewrite
 history. A protected external head anchor / Android Keystore integration is
 still required for stronger rollback resistance.
 
-Therefore the adapter remains unregistered and execution unavailable until the Termux dialog is verified on the target Android device, protected
-audit-head anchoring is implemented, and final security review is complete.
+Therefore the adapter remains unregistered and execution unavailable until
+the Termux dialog is verified on the target Android device, protected audit-head
+anchoring is implemented, and final security review is complete.
 
 ## Non-goals and safety boundary
 
