@@ -57,7 +57,7 @@ class TermuxDialogConfirmationTests(unittest.TestCase):
             self.assertTrue(confirm({"plan": {"argv": ["printf", "%s", "it's safe"]}}))
             message = calls[0][-1]
             self.assertNotIn("'", message)
-            self.assertIn(r"\\u0027", message)
+            self.assertIn(r"\u0027", message)
 
     def test_no_cancel_malformed_and_nonzero_exit_are_denied(self):
         responses = [
