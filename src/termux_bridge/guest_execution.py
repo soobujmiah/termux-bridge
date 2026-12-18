@@ -10,10 +10,12 @@ import json
 import os
 import re
 import subprocess
+import time
 from dataclasses import dataclass
 from typing import Protocol, Sequence
 
 from .approvals import ApprovalError, ApprovalStore
+from .audit import AuditEvent
 from .runner import ReadOnlyCommandRunner, _BoundedPipeReader, _kill_process_group
 
 _FEATURE = "feature.guest_execution.no_shared_storage"
@@ -83,6 +85,11 @@ class GuestCommandResult:
     stdout_truncated: bool
     stderr_truncated: bool
     error: str | None = None
+    audit_complete: bool = True
+
+
+class AuditRecorder(Protocol):
+    def append(self, event: AuditEvent) -> str: ...
 
 
 class GuestCommandRunner:
@@ -151,6 +158,7 @@ class TernuxGuestExecutionAdapter:
         approval_consumer: OneTimeApprovalConsumer | None = None,
         capability_runner: ReadOnlyCommandRunner | None = None,
         command_runner: GuestCommandRunner | None = None,
+        audit_recorder: AuditRecorder | None = None,
         max_timeout_seconds: float = 120.0,
     ):
         if not isinstance(device_id, str) or not device_id or len(device_id) > 128:
@@ -161,6 +169,7 @@ class TernuxGuestExecutionAdapter:
         self.approval_consumer = approval_consumer or DenyAllApprovalConsumer()
         self.capability_runner = capability_runner or ReadOnlyCommandRunner()
         self.command_runner = command_runner or GuestCommandRunner()
+        self.audit_recorder = audit_recorder
         self.max_timeout_seconds = max_timeout_seconds
 
     def _feature_supported(self) -> bool:
@@ -202,6 +211,8 @@ class TernuxGuestExecutionAdapter:
         argv = self._validate(
             guest, command_argv, approval_id, timeout_seconds, self.max_timeout_seconds
         )
+        if self.audit_recorder is None:
+            raise GuestExecutionError("audit_backend_unavailable")
         if not self._feature_supported():
             raise GuestExecutionError("ternux_no_shared_storage_feature_unavailable")
 
@@ -224,7 +235,44 @@ class TernuxGuestExecutionAdapter:
         if consumed is not True:
             raise GuestExecutionError("owner_approval_required")
 
+        started = time.monotonic()
+        approval_ref = hashlib.sha256(approval_id.encode("utf-8")).hexdigest()
+        base_event = {
+            "request_id": binding.command_digest,
+            "client_id": "local-owner",
+            "tool": "ternux.guest.execute",
+            "environment": "ternux-guest",
+            "policy_decision": "allow",
+            "approval_ref": approval_ref,
+        }
+        try:
+            self.audit_recorder.append(AuditEvent(
+                **base_event, exit_status="authorized", duration_ms=0,
+                metadata={"guest": guest, "command_digest": binding.command_digest},
+            ))
+        except Exception as exc:
+            raise GuestExecutionError("audit_write_failed_before_execution") from exc
+
         command = (
             "tx", "distro", "exec", guest, "--no-shared-storage", "--", *argv
         )
-        return self.command_runner.run(command, timeout_seconds=float(timeout_seconds))
+        result = self.command_runner.run(command, timeout_seconds=float(timeout_seconds))
+        try:
+            self.audit_recorder.append(AuditEvent(
+                **base_event, exit_status=result.status,
+                duration_ms=max(0, int((time.monotonic() - started) * 1000)),
+                metadata={
+                    "guest": guest,
+                    "command_digest": binding.command_digest,
+                    "exit_code": result.exit_code,
+                    "stdout_truncated": result.stdout_truncated,
+                    "stderr_truncated": result.stderr_truncated,
+                },
+            ))
+        except Exception:
+            return GuestCommandResult(
+                result.status, result.exit_code, result.stdout, result.stderr,
+                result.stdout_truncated, result.stderr_truncated,
+                "audit_completion_write_failed", False,
+            )
+        return result
