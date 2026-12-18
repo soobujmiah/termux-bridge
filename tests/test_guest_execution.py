@@ -219,6 +219,27 @@ class GuestExecutionAdapterTests(unittest.TestCase):
             )
         self.assertEqual(command.calls, [])
 
+    def test_runner_exception_is_audited_before_error_is_returned(self):
+        class BrokenCommand:
+            def run(self, argv, *, timeout_seconds):
+                raise OSError("spawn failed")
+
+        audit = FakeAudit()
+        adapter = self.make_adapter(
+            approval=FakeApproval(), command=BrokenCommand(), audit=audit,
+        )
+        with self.assertRaisesRegex(GuestExecutionError, "guest_command_runner_failed"):
+            adapter.execute(
+                guest="debian", command_argv=["id"], approval_id="approval_1234567890"
+            )
+        self.assertEqual(
+            [event.exit_status for event in audit.records],
+            ["authorized", "runner_error"],
+        )
+        self.assertEqual(
+            audit.records[-1].metadata["error_type"], "OSError"
+        )
+
     def test_audit_completion_failure_is_reported_after_command(self):
         command = FakeCommandRunner()
         adapter = self.make_adapter(
